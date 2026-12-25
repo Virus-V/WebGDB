@@ -1,0 +1,25 @@
+{
+  "name": "webgdb-riscv64",
+  "version": "0.1.0",
+  "private": true,
+  "license": "BSD-3-Clause",
+  "description": "GNU GDB for riscv64-unknown-elf in WebAssembly, with a browser console, BFLB coredump RSP target, and HTTPS MCP server for browser debug sessions",
+  "scripts": {
+    "build": "bash scripts/build-all.sh",
+    "build:go": "cd server-go && go build ./cmd/webgdb-server",
+    "start": "node server/server.mjs",
+    "serve": "node server/server.mjs",
+    "serve:go": "cd server-go && go run ./cmd/webgdb-server",
+    "test": "node test/test-gdb.mjs",
+    "test:mi": "node test/test-mi.mjs",
+    "test:coredump": "node test/test-coredump.mjs",
+    "test:debugger": "node test/test-debugger.mjs",
+    "test:base": "node test/test-basepath.mjs",
+    "test:go": "cd server-go && go test ./...",
+    "test:mcp": "node test/test-mcp-bridge.mjs",
+    "test:all": "npm test && npm run test:mi && npm run test:coredump && npm run test:debugger && npm run test:base && npm run test:go && npm run test:mcp"
+  },
+  "engines": {
+    "node": ">=26"
+  }
+}

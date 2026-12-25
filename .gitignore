@@ -1,0 +1,24 @@
+# Local build inputs and outputs
+/binutils/
+/build/
+/node_modules/
+/deps/gmp-6.3.0/
+/deps/mpfr-4.2.2/
+/deps/libexpat-R_2_9_0/
+
+# Go build cache, generated TLS material, and server binaries
+/.cache/
+/.webgdb/
+/webgdb-server
+/server-go/webgdb-server
+/server-go/*.test
+
+# Local reference MCP and manual test assets
+/reference/
+/test/bouffalo_sdk.gdb
+/test/examples/
+
+# Editor and OS noise
+.DS_Store
+*.swp
+*~

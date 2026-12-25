@@ -1,0 +1,11 @@
+{
+  "scripts": [
+    {
+      "id": "bouffalo_sdk",
+      "name": "bouffalo_sdk.gdb",
+      "description": "Bouffalo SDK / FreeRTOS 任务调试命令（BL616/BL602）",
+      "default": true,
+      "file": "bouffalo_sdk.gdb"
+    }
+  ]
+}

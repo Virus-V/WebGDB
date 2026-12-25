@@ -1,0 +1,1226 @@
+--- a/gdb/Makefile.in
++++ b/gdb/Makefile.in
+@@ -1027,18 +1027,11 @@
+ # Files that should wind up in SFILES and whose corresponding .o
+ # should be in COMMON_OBS.
+ COMMON_SFILES = \
+-	ada-lang.c \
+-	ada-tasks.c \
+-	ada-typeprint.c \
+-	ada-valprint.c \
+-	ada-varobj.c \
+ 	addrmap.c \
+-	agent.c \
+ 	alloc.c \
+ 	annotate.c \
+ 	arch-utils.c \
+ 	async-event.c \
+-	auto-load.c \
+ 	auxv.c \
+ 	ax-gdb.c \
+ 	ax-general.c \
+@@ -1054,7 +1047,6 @@
+ 	break-catch-throw.c \
+ 	breakpoint.c \
+ 	bt-utils.c \
+-	btrace.c \
+ 	build-id.c \
+ 	buildsym-legacy.c \
+ 	buildsym.c \
+@@ -1064,8 +1056,6 @@
+ 	c-varobj.c \
+ 	charset.c \
+ 	cli-out.c \
+-	coff-pe-read.c \
+-	coffread.c \
+ 	complaints.c \
+ 	completer.c \
+ 	copying.c \
+@@ -1075,11 +1065,6 @@
+ 	cp-namespace.c \
+ 	cp-support.c \
+ 	cp-valprint.c \
+-	ctfread.c \
+-	d-lang.c \
+-	d-namespace.c \
+-	d-valprint.c \
+-	dbxread.c \
+ 	dcache.c \
+ 	debug.c \
+ 	debuginfod-support.c \
+@@ -1119,9 +1104,6 @@
+ 	exec.c \
+ 	expprint.c \
+ 	extension.c \
+-	f-lang.c \
+-	f-typeprint.c \
+-	f-valprint.c \
+ 	filename-seen-cache.c \
+ 	filesystem.c \
+ 	findcmd.c \
+@@ -1129,16 +1111,12 @@
+ 	frame.c \
+ 	frame-base.c \
+ 	frame-unwind.c \
+-	gcore.c \
+ 	gdb-demangle.c \
+ 	gdb_bfd.c \
+ 	gdbtypes.c \
+ 	gmp-utils.c \
+ 	gnu-v2-abi.c \
+ 	gnu-v3-abi.c \
+-	go-lang.c \
+-	go-typeprint.c \
+-	go-valprint.c \
+ 	inf-child.c \
+ 	inf-loop.c \
+ 	infcall.c \
+@@ -1148,13 +1126,9 @@
+ 	infrun.c \
+ 	inline-frame.c \
+ 	interps.c \
+-	jit.c \
+ 	language.c \
+ 	linespec.c \
+ 	location.c \
+-	m2-lang.c \
+-	m2-typeprint.c \
+-	m2-valprint.c \
+ 	macrocmd.c \
+ 	macroexp.c \
+ 	macroscope.c \
+@@ -1163,7 +1137,6 @@
+ 	maint.c \
+ 	maint-test-options.c \
+ 	maint-test-settings.c \
+-	mdebugread.c \
+ 	mem-break.c \
+ 	memattr.c \
+ 	memory-map.c \
+@@ -1171,17 +1144,11 @@
+ 	memtag.c \
+ 	minidebug.c \
+ 	minsyms.c \
+-	mipsread.c \
+ 	namespace.c \
+-	objc-lang.c \
+ 	objfiles.c \
+ 	observable.c \
+-	opencl-lang.c \
+ 	osabi.c \
+ 	osdata.c \
+-	p-lang.c \
+-	p-typeprint.c \
+-	p-valprint.c \
+ 	parse.c \
+ 	printcmd.c \
+ 	probe.c \
+@@ -1191,9 +1158,6 @@
+ 	progspace-and-thread.c \
+ 	prologue-value.c \
+ 	psymtab.c \
+-	record.c \
+-	record-btrace.c \
+-	record-full.c \
+ 	regcache.c \
+ 	regcache-dump.c \
+ 	reggroups.c \
+@@ -1202,18 +1166,14 @@
+ 	remote-notif.c \
+ 	reverse.c \
+ 	run-on-main-thread.c \
+-	rust-lang.c \
+-	rust-parse.c \
+ 	sentinel-frame.c \
+ 	ser-event.c \
+ 	serial.c \
+ 	skip.c \
+-	solib.c \
+ 	solib-target.c \
+ 	source.c \
+ 	source-cache.c \
+ 	split-name.c \
+-	stabsread.c \
+ 	stack.c \
+ 	std-regs.c \
+ 	symfile.c \
+@@ -1230,10 +1190,6 @@
+ 	thread-iter.c \
+ 	tid-parse.c \
+ 	top.c \
+-	tracectf.c \
+-	tracefile.c \
+-	tracefile-tfile.c \
+-	tracepoint.c \
+ 	trad-frame.c \
+ 	tramp-frame.c \
+ 	target-float.c \
+@@ -1250,6 +1206,7 @@
+ 	valprint.c \
+ 	value.c \
+ 	varobj.c \
++	wasm-trim-stubs.c \
+ 	xml-support.c \
+ 	xml-syscall.c \
+ 	xml-tdesc.c
+@@ -1906,8 +1863,7 @@
+ 	$(patsubst %.c,%.o,$(COMMON_SFILES)) \
+ 	$(SUBDIR_CLI_OBS) \
+ 	$(SUBDIR_MI_OBS) \
+-	$(SUBDIR_TARGET_OBS) \
+-	$(SUBDIR_GCC_COMPILE_OBS)
++	$(SUBDIR_TARGET_OBS)
+ 
+ SUBDIRS = doc @subdirs@ data-directory
+ CLEANDIRS = $(SUBDIRS)
+@@ -1920,15 +1876,8 @@
+ 
+ # Parser intermediate files.
+ YYFILES = \
+-	ada-exp.c \
+-	ada-lex.c \
+ 	c-exp.c \
+-	cp-name-parser.c \
+-	d-exp.c \
+-	f-exp.c \
+-	go-exp.c \
+-	m2-exp.c \
+-	p-exp.c
++	cp-name-parser.c
+ 
+ # ada-lex.c is included by another file, so it shouldn't wind up as a
+ # .o itself.
+--- a/gdb/configure
++++ b/gdb/configure
+@@ -31503,8 +31503,7 @@
+   LDFLAGS=$OLD_LDFLAGS
+   LIBS=$OLD_LIBS
+ if test "$gdb_cv_var_elf" = yes; then
+-  CONFIG_OBS="$CONFIG_OBS elfread.o stap-probe.o dtrace-probe.o \
+-		gcore-elf.o elf-none-tdep.o"
++  CONFIG_OBS="$CONFIG_OBS elfread.o elf-none-tdep.o"
+ 
+ $as_echo "#define HAVE_ELF 1" >>confdefs.h
+ 
+@@ -36503,4 +36502,3 @@
+   { $as_echo "$as_me:${as_lineno-$LINENO}: WARNING: unrecognized options: $ac_unrecognized_opts" >&5
+ $as_echo "$as_me: WARNING: unrecognized options: $ac_unrecognized_opts" >&2;}
+ fi
+-
+--- a/gdb/configure.ac
++++ b/gdb/configure.ac
+@@ -1854,8 +1854,7 @@
+ GDB_AC_CHECK_BFD([for ELF support in BFD], gdb_cv_var_elf,
+                  [bfd_get_elf_phdr_upper_bound (NULL)], elf-bfd.h)
+ if test "$gdb_cv_var_elf" = yes; then
+-  CONFIG_OBS="$CONFIG_OBS elfread.o stap-probe.o dtrace-probe.o \
+-		gcore-elf.o elf-none-tdep.o"
++  CONFIG_OBS="$CONFIG_OBS elfread.o elf-none-tdep.o"
+   AC_DEFINE(HAVE_ELF, 1,
+ 	    [Define if ELF support should be included.])
+   # -ldl is provided by bfd/Makfile.am (LIBDL) <PLUGINS>.
+--- a/gdb/configure.tgt
++++ b/gdb/configure.tgt
+@@ -105,8 +105,7 @@
+ 	;;
+ 
+ riscv*-*-*)
+-	cpu_obs="riscv-tdep.o riscv-none-tdep.o arch/riscv.o \
+-	         ravenscar-thread.o riscv-ravenscar-thread.o";;
++	cpu_obs="riscv-tdep.o riscv-none-tdep.o arch/riscv.o";;
+ 
+ x86_64-*-*)
+ 	cpu_obs="${i386_tobjs} ${amd64_tobjs}";;
+--- a/gdb/language.c
++++ b/gdb/language.c
+@@ -212,6 +212,9 @@
+   /* Search the list of languages for a match.  */
+   for (const auto &lang : language_defn::languages)
+     {
++      if (lang == nullptr)
++	continue;
++
+       if (strcmp (lang->name (), language) != 0)
+ 	continue;
+ 
+@@ -469,8 +472,13 @@
+ language_enum (const char *str)
+ {
+   for (const auto &lang : language_defn::languages)
+-    if (strcmp (lang->name (), str) == 0)
+-      return lang->la_language;
++    {
++      if (lang == nullptr)
++	continue;
++
++      if (strcmp (lang->name (), str) == 0)
++	return lang->la_language;
++    }
+ 
+   return language_unknown;
+ }
+@@ -481,6 +489,13 @@
+ language_def (enum language lang)
+ {
+   const struct language_defn *l = language_defn::languages[lang];
++
++  /* Some language frontends may not be built into this GDB (e.g., a
++     size-trimmed WebAssembly build).  Treat them as "unknown" rather
++     than crashing.  */
++  if (l == nullptr)
++    l = language_defn::languages[language_unknown];
++
+   gdb_assert (l != nullptr);
+   return l;
+ }
+@@ -516,6 +531,9 @@
+   const char **sort_begin = language_names_p;
+   for (const auto &lang : language_defn::languages)
+     {
++      if (lang == nullptr)
++	continue;
++
+       /* Already handled above.  */
+       if (lang->la_language == language_unknown)
+ 	continue;
+@@ -526,8 +544,13 @@
+ 
+   /* Add the filename extensions.  */
+   for (const auto &lang : language_defn::languages)
+-    for (const char * const &ext : lang->filename_extensions ())
+-      add_filename_language (ext, lang->la_language);
++    {
++      if (lang == nullptr)
++	continue;
++
++      for (const char * const &ext : lang->filename_extensions ())
++	add_filename_language (ext, lang->la_language);
++    }
+ 
+   /* Build the "help set language" docs.  */
+   string_file doc;
+@@ -538,6 +561,9 @@
+ 
+   for (const auto &lang : language_defn::languages)
+     {
++      if (lang == nullptr)
++	continue;
++
+       /* Already dealt with these above.  */
+       if (lang->la_language == language_unknown)
+ 	continue;
+@@ -569,6 +595,9 @@
+ {
+   for (const auto &lang : language_defn::languages)
+     {
++      if (lang == nullptr)
++	continue;
++
+       CORE_ADDR real_pc = lang->skip_trampoline (frame, pc);
+ 
+       if (real_pc != 0)
+@@ -895,7 +924,9 @@
+       l = new struct language_gdbarch;
+       for (const auto &lang : language_defn::languages)
+ 	{
+-	  gdb_assert (lang != nullptr);
++	  if (lang == nullptr)
++	    continue;
++
+ 	  lang->language_arch_info (gdbarch, &l->arch_info[lang->la_language]);
+ 	}
+       language_gdbarch_data.set (gdbarch, l);
+--- a/gdb/dwarf2/frame.c
++++ b/gdb/dwarf2/frame.c
+@@ -1418,11 +1418,6 @@
+ {
+   frame_info_ptr this_frame = initial_this_frame;
+ 
+-  if (frame_unwinder_is (this_frame, &record_btrace_tailcall_frame_unwind)
+-      || frame_unwinder_is (this_frame, &record_btrace_frame_unwind))
+-    throw_error (NOT_AVAILABLE_ERROR,
+-		 _("cfa not available for record btrace target"));
+-
+   while (get_frame_type (this_frame) == INLINE_FRAME)
+     this_frame = get_prev_frame_always (this_frame);
+   if (get_frame_unwind_stop_reason (this_frame) == UNWIND_UNAVAILABLE)
+--- /dev/null
++++ b/gdb/wasm-trim-stubs.c
+@@ -0,0 +1,877 @@
++/* Stubs for language frontends and optional subsystems removed from the
++   size-trimmed WebAssembly build of GDB.
++
++   This file is not part of upstream GDB.  It keeps the remaining GDB core
++   linkable after gdb/Makefile.in has dropped the Ada, D, Fortran, Go,
++   Modula-2, Objective-C, OpenCL, Pascal, Rust, record/btrace, tracepoint,
++   compile and auto-load modules.  Code paths that would need those
++   features report an error or degrade to "not supported".  */
++
++#include "defs.h"
++#include "symtab.h"
++#include "gdbtypes.h"
++#include "value.h"
++#include "expression.h"
++#include "language.h"
++#include "parser-defs.h"
++#include "c-exp.h"
++#include "c-lang.h"
++#include "ada-lang.h"
++#include "d-lang.h"
++#include "f-lang.h"
++#include "go-lang.h"
++#include "p-lang.h"
++#include "rust-lang.h"
++#include "objc-lang.h"
++#include "dwarf2/loc.h"
++#include "breakpoint.h"
++#include "tracepoint.h"
++#include "command.h"
++#include "ui-file.h"
++#include "compile/compile.h"
++#include "cli/cli-script.h"
++#include "auto-load.h"
++#include "bfd.h"
++#include "stabsread.h"
++#include "mdebugread.h"
++#include "ctfread.h"
++#include "jit.h"
++#include "solist.h"
++#include "solib.h"
++#include "gcore-elf.h"
++#include "gcore.h"
++#include "riscv-ravenscar-thread.h"
++#include "record.h"
++#include "record-full.h"
++#include "record-btrace.h"
++#include "btrace.h"
++
++/* Ada.  */
++
++std::string
++ada_decode (const char *name, bool, bool, bool)
++{
++  return std::string (name);
++}
++
++std::string
++ada_encode (const char *name, bool)
++{
++  return std::string (name);
++}
++
++const char *
++ada_decode_symbol (const struct general_symbol_info *gsymbol)
++{
++  return gsymbol->linkage_name ();
++}
++
++const char *
++ada_main_name ()
++{
++  return nullptr;
++}
++
++struct value *
++ada_convert_actual (struct value *actual, struct type *)
++{
++  return actual;
++}
++
++struct value *
++ada_to_fixed_value (struct value *val)
++{
++  return val;
++}
++
++bool
++is_ada_exception_catchpoint (breakpoint *)
++{
++  return false;
++}
++
++void
++create_ada_exception_catchpoint (struct gdbarch *,
++				 enum ada_exception_catchpoint_kind,
++				 std::string &&, const std::string &,
++				 int, int, int)
++{
++  error (_("Ada support is not available in this build of GDB."));
++}
++
++std::vector<ada_exc_info>
++ada_exceptions_list (const char *)
++{
++  return {};
++}
++
++const struct ada_opname_map ada_opname_table[] = {
++  { nullptr, nullptr, static_cast<enum exp_opcode> (0) }
++};
++
++ada_lookup_name_info::ada_lookup_name_info
++     (const lookup_name_info &lookup_name)
++{
++  m_encoded_name = std::string (lookup_name.name ());
++  m_decoded_name = m_encoded_name;
++  m_encoded_p = false;
++  m_wild_match_p = false;
++  m_verbatim_p = false;
++  m_standard_p = false;
++}
++
++int
++valid_task_id (int)
++{
++  return 0;
++}
++
++struct ada_task_info *
++ada_get_task_info_from_ptid (ptid_t)
++{
++  return nullptr;
++}
++
++int
++ada_get_task_number (thread_info *)
++{
++  return 0;
++}
++
++void
++iterate_over_live_ada_tasks (ada_task_list_iterator_ftype)
++{
++}
++
++const char *
++ada_get_tcb_types_info (void)
++{
++  return nullptr;
++}
++
++void
++print_ada_task_info (struct ui_out *, const char *, struct inferior *)
++{
++}
++
++/* D.  */
++
++const char *
++d_main_name (void)
++{
++  return nullptr;
++}
++
++gdb::unique_xmalloc_ptr<char>
++d_demangle (const char *mangled, int)
++{
++  return nullptr;
++}
++
++/* Fortran.  */
++
++const struct builtin_f_type *
++builtin_f_type (struct gdbarch *)
++{
++  static const struct builtin_f_type f_types;
++  return &f_types;
++}
++
++struct type *
++fortran_preserve_arg_pointer (struct value *, struct type *type)
++{
++  return type;
++}
++
++CORE_ADDR
++fortran_adjust_dynamic_array_base_address_hack (struct type *,
++						CORE_ADDR address)
++{
++  return address;
++}
++
++/* Go.  */
++
++const char *
++go_main_name (void)
++{
++  return nullptr;
++}
++
++gdb::unique_xmalloc_ptr<char>
++go_symbol_package_name (const struct symbol *)
++{
++  return nullptr;
++}
++
++/* Pascal.  */
++
++const char *
++pascal_main_name (void)
++{
++  return nullptr;
++}
++
++/* Rust.  */
++
++const char *
++rust_last_path_segment (const char *path)
++{
++  const char *last = nullptr;
++
++  for (const char *p = path; (p = strstr (p, "::")) != nullptr; p += 2)
++    last = p;
++
++  return last == nullptr ? path : last + 2;
++}
++
++/* Objective-C.  */
++
++CORE_ADDR
++lookup_objc_class (struct gdbarch *, const char *)
++{
++  return 0;
++}
++
++CORE_ADDR
++lookup_child_selector (struct gdbarch *, const char *)
++{
++  return 0;
++}
++
++const char *
++find_imps (const char *, std::vector<const char *> *)
++{
++  return nullptr;
++}
++
++struct value *
++value_nsstring (struct gdbarch *, const char *, int)
++{
++  error (_("Objective-C support is not available in this build of GDB."));
++  return nullptr;
++}
++
++void
++start_msglist (void)
++{
++}
++
++void
++add_msglist (struct stoken *, int)
++{
++}
++
++int
++end_msglist (struct parser_state *)
++{
++  return 0;
++}
++
++struct symbol *
++lookup_struct_typedef (const char *, const struct block *, int)
++{
++  return nullptr;
++}
++
++/* OpenCL.  */
++
++struct value *
++opencl_value_cast (struct type *, struct value *)
++{
++  error (_("OpenCL support is not available in this build of GDB."));
++}
++
++struct value *
++eval_opencl_assign (struct type *, struct expression *, enum noside,
++		    enum exp_opcode, struct value *, struct value *)
++{
++  error (_("OpenCL support is not available in this build of GDB."));
++}
++
++struct value *
++opencl_relop (struct type *, struct expression *, enum noside,
++	      enum exp_opcode, struct value *, struct value *)
++{
++  error (_("OpenCL support is not available in this build of GDB."));
++}
++
++struct value *
++opencl_logical_not (struct type *, struct expression *, enum noside,
++		    enum exp_opcode, struct value *)
++{
++  error (_("OpenCL support is not available in this build of GDB."));
++}
++
++value *
++expr::opencl_structop_operation::evaluate (struct type *,
++					   struct expression *,
++					   enum noside)
++{
++  error (_("OpenCL support is not available in this build of GDB."));
++}
++
++value *
++expr::opencl_logical_binop_operation::evaluate (struct type *,
++						struct expression *,
++						enum noside)
++{
++  error (_("OpenCL support is not available in this build of GDB."));
++}
++
++value *
++expr::opencl_ternop_cond_operation::evaluate (struct type *,
++					      struct expression *,
++					      enum noside)
++{
++  error (_("OpenCL support is not available in this build of GDB."));
++}
++
++/* Tracepoints, trace files, record and branch tracing.  */
++
++std::string default_collect;
++int trace_regblock_size;
++cmd_list_element *while_stepping_cmd_element;
++
++static struct trace_status wasm_trace_status;
++
++const char *stop_reason_names[] = {
++  "tunknown",
++  "tnotrun",
++  "tstop",
++  "tfull",
++  "tdisconnected",
++  "tpasscount",
++  "terror"
++};
++
++struct trace_status *
++current_trace_status (void)
++{
++  return &wasm_trace_status;
++}
++
++int
++get_traceframe_number (void)
++{
++  return -1;
++}
++
++int
++get_tracepoint_number (void)
++{
++  return -1;
++}
++
++void
++set_current_traceframe (int)
++{
++}
++
++scoped_restore_current_traceframe::scoped_restore_current_traceframe ()
++  : m_traceframe_number (-1)
++{
++}
++
++collection_list::collection_list ()
++  : m_strace_data (false)
++{
++}
++
++void
++encode_actions (struct bp_location *, struct collection_list *,
++		struct collection_list *)
++{
++}
++
++void
++encode_actions_rsp (struct bp_location *, std::vector<std::string> *,
++		    std::vector<std::string> *)
++{
++}
++
++void
++validate_actionline (const char *, tracepoint *)
++{
++  error (_("Tracepoints are not available in this build of GDB."));
++}
++
++void
++validate_trace_state_variable_name (const char *)
++{
++  error (_("Tracepoints are not available in this build of GDB."));
++}
++
++struct trace_state_variable *
++find_trace_state_variable (const char *)
++{
++  return nullptr;
++}
++
++struct trace_state_variable *
++find_trace_state_variable_by_number (int)
++{
++  return nullptr;
++}
++
++struct trace_state_variable *
++create_trace_state_variable (const char *)
++{
++  error (_("Tracepoints are not available in this build of GDB."));
++}
++
++const char *
++decode_agent_options (const char *exp, int *trace_string)
++{
++  *trace_string = 0;
++  return exp;
++}
++
++int
++encode_source_string (int, ULONGEST, const char *, const char *,
++		      char *, int)
++{
++  return 0;
++}
++
++void
++parse_trace_status (const char *, struct trace_status *)
++{
++}
++
++void
++parse_tracepoint_status (const char *, tracepoint *, struct uploaded_tp *)
++{
++}
++
++void
++parse_tracepoint_definition (const char *, struct uploaded_tp **)
++{
++}
++
++void
++parse_tsv_definition (const char *, struct uploaded_tsv **)
++{
++}
++
++struct uploaded_tp *
++get_uploaded_tp (int, ULONGEST, struct uploaded_tp **)
++{
++  return nullptr;
++}
++
++void
++free_uploaded_tps (struct uploaded_tp **)
++{
++}
++
++struct uploaded_tsv *
++get_uploaded_tsv (int, struct uploaded_tsv **)
++{
++  return nullptr;
++}
++
++void
++free_uploaded_tsvs (struct uploaded_tsv **)
++{
++}
++
++void
++merge_uploaded_tracepoints (struct uploaded_tp **)
++{
++}
++
++void
++merge_uploaded_trace_state_variables (struct uploaded_tsv **)
++{
++}
++
++void
++query_if_trace_running (int)
++{
++}
++
++void
++disconnect_tracing (void)
++{
++}
++
++void
++trace_reset_local_state (void)
++{
++}
++
++void
++check_trace_running (struct trace_status *)
++{
++}
++
++void
++start_tracing (const char *)
++{
++  error (_("Tracepoints are not available in this build of GDB."));
++}
++
++void
++stop_tracing (const char *)
++{
++  error (_("Tracepoints are not available in this build of GDB."));
++}
++
++void
++trace_status_mi (int)
++{
++}
++
++void
++tvariables_info_1 (void)
++{
++}
++
++void
++save_trace_state_variables (struct ui_file *)
++{
++}
++
++void
++tfind_1 (enum trace_find_type, int, CORE_ADDR, CORE_ADDR, int)
++{
++  error (_("Tracepoints are not available in this build of GDB."));
++}
++
++void
++trace_save_tfile (const char *, int)
++{
++  error (_("Trace files are not available in this build of GDB."));
++}
++
++void
++trace_save_ctf (const char *, int)
++{
++  error (_("Trace files are not available in this build of GDB."));
++}
++
++traceframe_info_up
++parse_traceframe_info (const char *)
++{
++  return traceframe_info_up ();
++}
++
++int
++traceframe_available_memory (std::vector<mem_range> *, CORE_ADDR, ULONGEST)
++{
++  return 0;
++}
++
++struct traceframe_info *
++get_traceframe_info (void)
++{
++  return nullptr;
++}
++
++struct bp_location *
++get_traceframe_location (int *)
++{
++  return nullptr;
++}
++
++void
++parse_static_tracepoint_marker_definition (const char *, const char **,
++					   static_tracepoint_marker *)
++{
++}
++
++/* record / btrace.  */
++
++struct target_ops *
++find_record_target (void)
++{
++  return nullptr;
++}
++
++int
++record_full_is_used (void)
++{
++  return 0;
++}
++
++scoped_restore_tmpl<int>
++record_full_gdb_operation_disable_set ()
++{
++  static int dummy;
++  return scoped_restore_tmpl<int> (&dummy, 0);
++}
++
++void
++record_btrace_push_target (void)
++{
++}
++
++void
++btrace_teardown (thread_info *)
++{
++}
++
++void
++btrace_free_objfile (objfile *)
++{
++}
++
++/* "compile code" / "compile print".  */
++
++cmd_list_element *compile_cmd_element;
++
++std::unique_ptr<compile_instance>
++c_get_compile_context ()
++{
++  return nullptr;
++}
++
++std::unique_ptr<compile_instance>
++cplus_get_compile_context ()
++{
++  return nullptr;
++}
++
++std::string
++c_compute_program (compile_instance *, const char *, struct gdbarch *,
++		   const struct block *, CORE_ADDR)
++{
++  error (_("Compile support is not available in this build of GDB."));
++}
++
++std::string
++cplus_compute_program (compile_instance *, const char *, struct gdbarch *,
++		       const struct block *, CORE_ADDR)
++{
++  error (_("Compile support is not available in this build of GDB."));
++}
++
++void
++eval_compile_command (struct command_line *, const char *,
++		      enum compile_i_scope_types, void *)
++{
++  error (_("Compile support is not available in this build of GDB."));
++}
++
++void
++compile_dwarf_expr_to_c (string_file *, const char *, struct symbol *,
++			 CORE_ADDR, struct gdbarch *, std::vector<bool> &,
++			 unsigned int, const gdb_byte *, const gdb_byte *,
++			 dwarf2_per_cu_data *, dwarf2_per_objfile *)
++{
++  error (_("Compile support is not available in this build of GDB."));
++}
++
++void
++compile_dwarf_bounds_to_c (string_file *, const char *, const struct dynamic_prop *,
++			   struct symbol *, CORE_ADDR, struct gdbarch *,
++			   std::vector<bool> &, unsigned int, const gdb_byte *,
++			   const gdb_byte *, dwarf2_per_cu_data *,
++			   dwarf2_per_objfile *)
++{
++  error (_("Compile support is not available in this build of GDB."));
++}
++
++/* auto-load.  */
++
++bool debug_auto_load;
++bool global_auto_load;
++bool auto_load_local_gdbinit;
++char *auto_load_local_gdbinit_pathname;
++bool auto_load_local_gdbinit_loaded;
++
++bool
++file_is_auto_load_safe (const char *)
++{
++  return false;
++}
++
++void
++auto_load_objfile_script (struct objfile *,
++			  const struct extension_language_defn *)
++{
++}
++
++bool
++auto_load_gdb_scripts_enabled (const struct extension_language_defn *)
++{
++  return false;
++}
++
++void
++load_auto_scripts_for_objfile (struct objfile *)
++{
++}
++
++/* Stabs, ECOFF, DBX, COFF and CTF symbol readers.  The only symbol
++   format supported by this build is ELF with DWARF.  */
++
++void
++cleanup_undefined_stabs_types (struct objfile *)
++{
++}
++
++void
++finish_global_stabs (struct objfile *)
++{
++}
++
++void
++elfstab_build_psymtabs (struct objfile *, asection *, file_ptr, unsigned int)
++{
++}
++
++void
++elfmdebug_build_psymtabs (struct objfile *, const struct ecoff_debug_swap *,
++			  asection *)
++{
++}
++
++void
++elfctf_build_psymtabs (struct objfile *)
++{
++}
++
++/* JIT interface.  */
++
++void
++jit_breakpoint_re_set (void)
++{
++}
++
++void
++jit_event_handler (gdbarch *, objfile *)
++{
++}
++
++jiter_objfile_data::~jiter_objfile_data ()
++{
++}
++
++/* Ravenscar (Ada) thread support.  */
++
++void
++register_riscv_ravenscar_ops (struct gdbarch *)
++{
++}
++
++/* Shared library support.  Static firmware images have no shared
++   libraries, and the coredump target does not export any.  */
++
++lm_info::~lm_info ()
++{
++}
++
++void
++clear_solib (program_space *)
++{
++}
++
++void
++solib_add (const char *, int, int)
++{
++}
++
++void
++solib_create_inferior_hook (int)
++{
++}
++
++const char *
++solib_name_from_address (struct program_space *, CORE_ADDR)
++{
++  return nullptr;
++}
++
++bool
++solib_contains_address_p (const solib &, CORE_ADDR)
++{
++  return false;
++}
++
++bool
++solib_keep_data_in_core (CORE_ADDR, unsigned long)
++{
++  return false;
++}
++
++bool
++in_solib_dynsym_resolve_code (CORE_ADDR)
++{
++  return false;
++}
++
++void
++no_shared_libraries (program_space *)
++{
++}
++
++void
++update_solib_list (int)
++{
++}
++
++void
++update_solib_breakpoints (void)
++{
++}
++
++void
++handle_solib_event (void)
++{
++}
++
++gdb::unique_xmalloc_ptr<char>
++gdb_bfd_read_elf_soname (const char *)
++{
++  return nullptr;
++}
++
++gdb::unique_xmalloc_ptr<char>
++exec_file_find (const char *, int *)
++{
++  return nullptr;
++}
++
++void
++set_cbfd_soname_build_id (gdb_bfd_ref_ptr, const char *,
++			  const bfd_build_id *)
++{
++}
++
++gdb_bfd_ref_ptr
++solib_bfd_open (const char *)
++{
++  return gdb_bfd_ref_ptr ();
++}
++
++/* Core file generation.  */
++
++void
++gcore_elf_build_thread_register_notes (struct gdbarch *,
++				       struct thread_info *, gdb_signal,
++				       bfd *,
++				       gdb::unique_xmalloc_ptr<char> *,
++				       int *)
++{
++}
++
++void
++gcore_elf_make_tdesc_note (struct gdbarch *, bfd *,
++			   gdb::unique_xmalloc_ptr<char> *, int *)
++{
++}
++
++thread_info *
++gcore_find_signalled_thread ()
++{
++  return nullptr;
++}
++
++int
++objfile_find_memory_regions (struct target_ops *,
++			     find_memory_region_ftype, void *)
++{
++  return 0;
++}

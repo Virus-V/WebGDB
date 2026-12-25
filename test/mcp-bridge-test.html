@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>webgdb MCP bridge test</title>
+    <style>
+      body { font-family: monospace; padding: 1rem; }
+      iframe { width: 1280px; height: 800px; border: 1px solid #888; }
+      pre { white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>webgdb MCP bridge test</h1>
+    <pre id="log">starting…</pre>
+    <div id="frame-host"></div>
+    <script type="module">
+      const params = new URLSearchParams(location.search);
+      const resultUrl = params.get('result');
+      const logEl = document.getElementById('log');
+      const log = (line) => {
+        logEl.textContent += `\n${line}`;
+      };
+
+      let reported = false;
+      function post(payload) {
+        if (!resultUrl) return;
+        fetch(resultUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          body: JSON.stringify(payload),
+        }).catch(() => {});
+      }
+      function reportError(stage, error) {
+        if (reported) return;
+        reported = true;
+        const message = String(error?.message ?? error);
+        const stack = String(error?.stack ?? '');
+        log(`ERROR ${stage}: ${message}`);
+        post({ stage: 'error', error: { stage, message, stack } });
+      }
+      window.addEventListener('error', (event) =>
+        reportError('window', event.error ?? event.message),
+      );
+      window.addEventListener('unhandledrejection', (event) =>
+        reportError('unhandled', event.reason),
+      );
+
+      const wait = (ms) => new Promise((resolveWait) => setTimeout(resolveWait, ms));
+      async function waitFor(fn, label, timeout = 60_000) {
+        const deadline = Date.now() + timeout;
+        let last;
+        while (Date.now() < deadline) {
+          last = await fn();
+          if (last) return last;
+          await wait(100);
+        }
+        throw new Error(`timed out waiting for ${label}`);
+      }
+      function assert(condition, message) {
+        if (!condition) throw new Error(message);
+      }
+
+      (async () => {
+        const iframe = document.createElement('iframe');
+        iframe.src = '../web/debugger.html?mcp=1';
+        document.getElementById('frame-host').append(iframe);
+        await new Promise((resolve) => (iframe.onload = resolve));
+        const win = iframe.contentWindow;
+        const doc = iframe.contentDocument;
+        const pageErrors = [];
+        win.addEventListener('error', (event) =>
+          pageErrors.push(String(event.error?.stack ?? event.message)),
+        );
+        win.addEventListener('unhandledrejection', (event) =>
+          pageErrors.push(`unhandled: ${String(event.reason)}`),
+        );
+        log('debugger iframe loaded');
+
+        await waitFor(
+          () => win.webgdb && win.webgdb.state?.gdbReady !== undefined,
+          'debugger API',
+        );
+        assert(
+          win.webgdb.mcp.enabled === false &&
+            win.webgdb.mcp.sessionId === '' &&
+            win.webgdb.mcp.state === 'disabled',
+          'MCP UUID/WebSocket must not be created before the user opts in',
+        );
+        await waitFor(
+          () => !doc.getElementById('mcp-connect').hidden,
+          'allow-agent button',
+        );
+        assert(
+          doc.getElementById('mcp-connect').textContent.includes('允许 Agent 连接'),
+          'unexpected initial connect button label',
+        );
+        await wait(300);
+        assert(
+          win.performance
+            .getEntriesByType('resource')
+            .every((entry) => !entry.name.includes('/api/session-bridge')),
+          'MCP config must not be requested before the user opts in',
+        );
+        assert(
+          doc.getElementById('mcp-open').hidden &&
+            doc.getElementById('mcp-pill').hidden &&
+            doc.getElementById('mcp-keepalive').hidden,
+          'MCP session status should stay hidden before the user opts in',
+        );
+        assert(
+          doc.getElementById('mcp-window-warning').textContent.includes(
+            'Agent 操作期间不要关闭此浏览器窗口',
+          ),
+          'MCP modal warning is missing',
+        );
+        doc.getElementById('mcp-connect').click();
+        const bridge = await waitFor(
+          () => {
+            const mcp = win.webgdb.mcp;
+            return mcp?.enabled && mcp.state === 'open' && mcp.sessionId
+              ? mcp
+              : null;
+          },
+          'MCP bridge open after opt-in',
+          30_000,
+        );
+        assert(
+          doc.getElementById('mcp-connect').textContent.includes('断开 Agent 连接'),
+          'connect button did not switch to disconnect',
+        );
+        assert(
+          !doc.getElementById('mcp-keepalive').hidden &&
+            doc.getElementById('mcp-keepalive').textContent.includes(
+              'Agent 操作期间不要关闭此浏览器窗口',
+            ),
+          'keep-window warning was not shown for an active MCP session',
+        );
+        let sessionId = bridge.sessionId;
+        assert(
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            sessionId,
+          ),
+          `invalid session UUID: ${sessionId}`,
+        );
+        log(`MCP session ${sessionId}`);
+
+        await waitFor(
+          () => !doc.getElementById('mcp-open').hidden,
+          'MCP session button',
+        );
+        assert(
+          doc.getElementById('mcp-pill').textContent.includes('已连接'),
+          'MCP status pill is not connected',
+        );
+        doc.getElementById('mcp-open').click();
+        assert(!doc.getElementById('mcp-modal').hidden, 'MCP modal did not open');
+        assert(
+          doc.getElementById('mcp-session-id').value === sessionId,
+          'MCP modal UUID does not match',
+        );
+        const mcpUrl = doc.getElementById('mcp-url').value;
+        assert(
+          mcpUrl.startsWith('https://') && mcpUrl.endsWith('/mcp'),
+          `unexpected MCP URL: ${mcpUrl}`,
+        );
+        assert(
+          doc.getElementById('mcp-modal-status').textContent.includes('已连接'),
+          'MCP modal status is not connected',
+        );
+        const promptField = doc.getElementById('mcp-prompt');
+        assert(
+          promptField?.value.includes(sessionId),
+          'MCP prompt does not include the session UUID',
+        );
+        assert(
+          promptField.value.includes(mcpUrl),
+          'MCP prompt does not include the MCP URL',
+        );
+        assert(
+          promptField.value.includes('debugger_session_info') &&
+            promptField.value.includes('debugger_command'),
+          'MCP prompt does not name the MCP debugger tools',
+        );
+        assert(
+          promptField.value.includes('help user-defined'),
+          'MCP prompt does not ask for help user-defined',
+        );
+        assert(
+          !doc.getElementById('mcp-copy-prompt').disabled,
+          'copy Prompt button is disabled after connecting',
+        );
+        doc.getElementById('mcp-close').click();
+        assert(doc.getElementById('mcp-modal').hidden, 'MCP modal did not close');
+        log('MCP session UI shows UUID and HTTPS endpoint');
+
+        const firstSessionId = sessionId;
+        doc.getElementById('mcp-connect').click();
+        await waitFor(
+          () =>
+            win.webgdb.mcp.state === 'stopped' &&
+            win.webgdb.mcp.sessionId === '',
+          'MCP bridge disconnect',
+          10_000,
+        );
+        assert(
+          doc.getElementById('mcp-connect').textContent.includes('允许 Agent 连接'),
+          'disconnect button did not switch back to allow',
+        );
+        assert(
+          doc.getElementById('mcp-pill').textContent.includes('未连接'),
+          'MCP should be disconnected after the toggle',
+        );
+        assert(
+          doc.getElementById('mcp-keepalive').hidden,
+          'keep-window warning should be hidden after disconnect',
+        );
+        doc.getElementById('mcp-connect').click();
+        const reconnected = await waitFor(
+          () => {
+            const mcp = win.webgdb.mcp;
+            return mcp?.state === 'open' && mcp.sessionId ? mcp : null;
+          },
+          'MCP bridge reconnect',
+          30_000,
+        );
+        assert(
+          reconnected.sessionId !== firstSessionId,
+          'reconnecting must create a new UUID',
+        );
+        sessionId = reconnected.sessionId;
+        log(`MCP reconnect session ${sessionId}`);
+
+        const logText = await (
+          await fetch('fixtures/hello-coredump.log')
+        ).text();
+        const parsed = await win.webgdb.loadCoredump(
+          new File([logText], 'hello-coredump.log', { type: 'text/plain' }),
+        );
+        assert(parsed && parsed.count === 1, 'coredump parser did not find the block');
+        await waitFor(
+          () => win.webgdb.state.coredump?.sections === 3,
+          'coredump parsed',
+        );
+        const elfBytes = await (await fetch('fixtures/hello.elf')).arrayBuffer();
+        await win.webgdb.loadProgram(
+          new File([elfBytes], 'hello.elf', { type: 'application/octet-stream' }),
+        );
+        await waitFor(
+          () => {
+            const s = win.webgdb.state;
+            return (
+              s.gdbReady &&
+              s.setupPending === 0 &&
+              s.targetMode === 'coredump' &&
+              s.targetAttached &&
+              win.webgdb.consoleText().includes('target remote /dev/coredump')
+            );
+          },
+          'coredump target',
+          60_000,
+        );
+        if (pageErrors.length) {
+          throw new Error(`debugger page errors: ${pageErrors.join('; ')}`);
+        }
+        assert(
+          doc.getElementById('target-name').textContent.includes('coredump'),
+          'target is not shown as coredump',
+        );
+        assert(
+          !doc.getElementById('console-input').disabled,
+          'GDB console should be ready',
+        );
+        doc.getElementById('mcp-open').click();
+        const updatedPrompt = doc.getElementById('mcp-prompt').value;
+        assert(
+          updatedPrompt.includes('hello.elf') &&
+            updatedPrompt.includes('hello-coredump.log') &&
+            updatedPrompt.includes('coredump'),
+          'MCP prompt did not update with the loaded ELF/coredump state',
+        );
+        doc.getElementById('mcp-close').click();
+        log('ELF and coredump are loaded');
+        reported = true;
+        post({
+          stage: 'ready',
+          sessionId,
+          mcpUrl,
+          state: win.webgdb.state,
+        });
+      })().catch((error) => reportError('test', error));
+    </script>
+  </body>
+</html>

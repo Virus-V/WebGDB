@@ -1,0 +1,831 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>webgdb debugger UI test</title>
+    <link rel="icon" href="data:," />
+    <style>
+      body { font-family: monospace; padding: 1rem; }
+      pre { white-space: pre-wrap; }
+      iframe { width: 1280px; height: 800px; border: 1px solid #888; }
+      #tests { margin-bottom: 1rem; }
+      #tests li { margin: 0.2rem 0; }
+    </style>
+  </head>
+  <body>
+    <h1>webgdb debugger UI test</h1>
+    <pre id="log">starting…</pre>
+    <ul id="tests"></ul>
+    <div id="frame-host"></div>
+    <script type="module">
+      const params = new URLSearchParams(location.search);
+      const resultUrl = params.get('result');
+      const logEl = document.getElementById('log');
+      const testsEl = document.getElementById('tests');
+      const log = (line) => {
+        logEl.textContent += `\n${line}`;
+      };
+      const mark = (label) => {
+        const item = document.createElement('li');
+        item.textContent = label;
+        testsEl.append(item);
+        log(label);
+      };
+
+      let reported = false;
+      let iframeEl = null;
+      const describeError = (error) => ({
+        message: String(error?.message ?? error),
+        stack: String(error?.stack ?? ''),
+      });
+      function report(ok, details) {
+        if (reported) return;
+        reported = true;
+        log(`RESULT ok=${ok} ${JSON.stringify(details).slice(0, 4000)}`);
+        if (resultUrl) {
+          fetch(resultUrl, {
+            method: 'POST',
+            mode: 'no-cors',
+            body: JSON.stringify({ ok, details }),
+          }).catch(() => {});
+        }
+      }
+
+      window.addEventListener('error', (event) =>
+        report(false, { stage: 'window', ...describeError(event.error ?? event.message) }),
+      );
+      window.addEventListener('unhandledrejection', (event) =>
+        report(false, { stage: 'unhandled', ...describeError(event.reason) }),
+      );
+
+      const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      async function waitFor(fn, label, timeout = 45_000) {
+        const deadline = Date.now() + timeout;
+        let last;
+        while (Date.now() < deadline) {
+          last = await fn();
+          if (last) return last;
+          await wait(100);
+        }
+        throw new Error(`timeout waiting for ${label}`);
+      }
+
+      function assert(condition, message) {
+        if (!condition) {
+          throw new Error(message);
+        }
+      }
+
+      (async () => {
+        const { hasJspi } = await import('../web/gdb-client.mjs');
+        if (!hasJspi()) {
+          throw new Error('WebAssembly JSPI is not available in this browser');
+        }
+        const iframe = document.createElement('iframe');
+        iframeEl = iframe;
+        iframe.src = '/web/debugger.html';
+        document.getElementById('frame-host').append(iframe);
+        await new Promise((resolve) => (iframe.onload = resolve));
+        const win = iframe.contentWindow;
+        const doc = iframe.contentDocument;
+        const errors = [];
+        win.addEventListener('error', (event) =>
+          errors.push(String(event.error?.stack ?? event.message)),
+        );
+        win.addEventListener('unhandledrejection', (event) =>
+          errors.push(`unhandled: ${String(event.reason)}`),
+        );
+        const state = () => win.webgdb.state;
+        const consoleCount = (needle) =>
+          win.webgdb.consoleText().split(needle).length - 1;
+        mark('debugger iframe loaded');
+
+        await waitFor(
+          () => win.webgdb && doc.getElementById('console-input'),
+          'debugger API',
+        );
+        for (const id of [
+          'program-input',
+          'coredump-input',
+          'script-input',
+          'clear-coredump',
+          'coredump-block-picker',
+          'coredump-block-select',
+          'clear-script',
+          'script-manager-open',
+          'script-modal',
+          'script-manager-close',
+          'script-manager-cancel',
+          'script-dropzone',
+          'builtin-script-list',
+          'user-script-list',
+          'restart',
+          'program-name',
+          'target-name',
+          'script-name',
+          'console-status',
+          'gdb-status',
+          'console-output',
+          'console-input',
+          'completion-popover',
+        ]) {
+          assert(doc.getElementById(id), `missing UI element #${id}`);
+        }
+        // The debugger page intentionally contains only the GDB console.
+        for (const id of [
+          'frame-list',
+          'breakpoint-list',
+          'disassembly-list',
+          'memory-view',
+          'register-list',
+          'target-state',
+          'session-strip',
+          'btn-continue',
+          'btn-next',
+          'btn-step',
+          'btn-finish',
+        ]) {
+          assert(doc.getElementById(id) === null, `removed debugger panel still present: #${id}`);
+        }
+        assert(doc.querySelector('.workspace') === null, 'panel workspace should be removed');
+        assert(doc.getElementById('source-input') === null, 'source upload UI must not exist');
+        await waitFor(
+          () => state().gdbReady && !state().starting && state().consoleEnabled,
+          'GDB auto-start',
+        );
+        assert(state().generation === 1, 'GDB should start exactly once at page load');
+        assert(state().programLoaded === false, 'no ELF should be loaded yet');
+        const initialGeneration = state().generation;
+        mark('console-only layout is present and GDB auto-starts');
+
+        await waitFor(
+          () => {
+            const s = state();
+            return (
+              s.script?.kind === 'builtin' &&
+              s.script?.name === 'bouffalo_sdk.gdb' &&
+              s.setupPending === 0 &&
+              consoleCount('加载 GDB 脚本：bouffalo_sdk.gdb') > 0
+            );
+          },
+          'default built-in GDB script auto-load',
+        );
+        assert(
+          state().generation === initialGeneration,
+          'auto-loading the built-in script restarted GDB',
+        );
+        mark('built-in GDB script auto-loads by default');
+
+        doc.getElementById('script-manager-open').click();
+        assert(!doc.getElementById('script-modal').hidden, 'script manager did not open');
+        await waitFor(
+          () => doc.querySelectorAll('#builtin-script-list .script-row').length > 0,
+          'built-in script list',
+        );
+        const builtinRow = [
+          ...doc.querySelectorAll('#builtin-script-list .script-row'),
+        ].find((row) => row.textContent.includes('bouffalo_sdk.gdb'));
+        assert(builtinRow, 'bouffalo_sdk.gdb should be listed as a built-in script');
+        const builtinLoadsBefore = consoleCount('加载 GDB 脚本：bouffalo_sdk.gdb');
+        builtinRow.querySelector('.script-load').click();
+        await waitFor(
+          () => {
+            const s = state();
+            return (
+              s.script?.kind === 'builtin' &&
+              s.script?.name === 'bouffalo_sdk.gdb' &&
+              s.setupPending === 0 &&
+              consoleCount('加载 GDB 脚本：bouffalo_sdk.gdb') > builtinLoadsBefore
+            );
+          },
+          'built-in GDB script reload',
+        );
+        const taskCompletions = await win.webgdb.queryCompletions('task_d');
+        assert(
+          taskCompletions.includes('task_dump'),
+          'built-in script command is not available after loading',
+        );
+        mark('built-in GDB script can be reloaded from the script library');
+
+        const scriptText = await (
+          await fetch('/test/fixtures/hello-script.gdb')
+        ).text();
+        await win.webgdb.loadScript(
+          new File([scriptText], 'hello-script.gdb', { type: 'text/plain' }),
+        );
+        await waitFor(
+          () =>
+            state().script?.name === 'hello-script.gdb' &&
+            state().script?.kind === 'user' &&
+            state().setupPending === 0 &&
+            doc.getElementById('script-name').textContent.includes('hello-script.gdb') &&
+            !doc.getElementById('clear-script').hidden &&
+            [...doc.querySelectorAll('#user-script-list .script-row')].some(
+              (row) => row.textContent.includes('hello-script.gdb'),
+            ),
+          'GDB script selected before ELF',
+        );
+        await waitFor(
+          () => win.webgdb.consoleText().includes('加载 GDB 脚本：hello-script.gdb'),
+          'GDB script sourced before ELF',
+        );
+        await win.webgdb.run('hello_from_script');
+        await waitFor(
+          () => win.webgdb.consoleText().includes('hello-from-script'),
+          'GDB script command before ELF',
+        );
+        const storedScript = JSON.parse(
+          win.localStorage.getItem('webgdb.script.v1'),
+        );
+        assert(
+          storedScript.name === 'hello-script.gdb' &&
+            storedScript.text.includes('hello_from_script'),
+          'GDB script was not persisted',
+        );
+        mark('GDB script selected before ELF and sourced without restarting GDB');
+        assert(state().generation === initialGeneration, 'loading a GDB script restarted GDB');
+
+        const droppedText = [
+          'define dropped_from_script',
+          '  printf "dropped-script-ok\\n"',
+          'end',
+        ].join('\n');
+        const droppedFile = new File([droppedText], 'dropped.gdb', {
+          type: 'text/plain',
+        });
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(droppedFile);
+        doc.getElementById('script-dropzone').dispatchEvent(
+          new DragEvent('drop', {
+            dataTransfer,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        await waitFor(
+          () => {
+            const s = state();
+            return (
+              s.script?.name === 'dropped.gdb' &&
+              s.script?.kind === 'user' &&
+              s.setupPending === 0 &&
+              consoleCount('加载 GDB 脚本：dropped.gdb') > 0 &&
+              [...doc.querySelectorAll('#user-script-list .script-row')].some(
+                (row) => row.textContent.includes('dropped.gdb'),
+              )
+            );
+          },
+          'dropped GDB script auto-source',
+        );
+        await win.webgdb.run('dropped_from_script');
+        await waitFor(
+          () => win.webgdb.consoleText().includes('dropped-script-ok'),
+          'dropped GDB script command',
+        );
+        const storedLibrary = JSON.parse(
+          win.localStorage.getItem('webgdb.scriptLibrary.v1'),
+        );
+        assert(
+          storedLibrary.scripts.some((entry) => entry.name === 'dropped.gdb'),
+          'dropped script was not persisted in the script library',
+        );
+        const helloLoadsBefore = consoleCount('加载 GDB 脚本：hello-script.gdb');
+        const helloRow = [
+          ...doc.querySelectorAll('#user-script-list .script-row'),
+        ].find((row) => row.textContent.includes('hello-script.gdb'));
+        helloRow.querySelector('.script-load').click();
+        await waitFor(
+          () => {
+            const s = state();
+            return (
+              s.script?.name === 'hello-script.gdb' &&
+              s.setupPending === 0 &&
+              consoleCount('加载 GDB 脚本：hello-script.gdb') > helloLoadsBefore
+            );
+          },
+          'switch active GDB script',
+        );
+        const droppedRow = [
+          ...doc.querySelectorAll('#user-script-list .script-row'),
+        ].find((row) => row.textContent.includes('dropped.gdb'));
+        droppedRow.querySelector('.script-delete').click();
+        await waitFor(
+          () =>
+            ![...doc.querySelectorAll('#user-script-list .script-row')].some(
+              (row) => row.textContent.includes('dropped.gdb'),
+            ),
+          'remove user script from library',
+        );
+        const libraryAfterRemove = JSON.parse(
+          win.localStorage.getItem('webgdb.scriptLibrary.v1'),
+        );
+        assert(
+          !libraryAfterRemove.scripts.some(
+            (entry) => entry.name === 'dropped.gdb',
+          ),
+          'removed script still present in localStorage',
+        );
+        doc.getElementById('script-manager-close').click();
+        assert(doc.getElementById('script-modal').hidden, 'script manager did not close');
+        mark('dropped GDB script is auto-sourced; scripts can be switched and removed');
+
+        const logText = await (
+          await fetch('/test/fixtures/hello-coredump.log')
+        ).text();
+        const parsed = await win.webgdb.loadCoredump(logText);
+        assert(parsed && parsed.count === 1, 'coredump parser did not find the block');
+        assert(
+          !('crash' in parsed) &&
+            !('metadata' in parsed) &&
+            !('registers' in parsed),
+          'coredump parser must not expose crash or log text metadata',
+        );
+        await waitFor(
+          () =>
+            state().coredump &&
+            state().coredump.sections === 3 &&
+            !doc.getElementById('clear-coredump').hidden,
+          'coredump parsed before ELF',
+        );
+        assert(
+          !('pc' in state().coredump),
+          'coredump state must not derive PC from crash metadata',
+        );
+        assert(state().targetAttached === false, 'coredump target connected before ELF');
+        assert(state().generation === initialGeneration, 'loading a coredump restarted GDB');
+        mark('coredump parsed before ELF');
+
+        const elfBytes = await (await fetch('/test/fixtures/hello.elf')).arrayBuffer();
+        await win.webgdb.loadProgram(
+          new File([elfBytes], 'hello.elf', { type: 'application/octet-stream' }),
+        );
+        await waitFor(
+          () => {
+            const s = state();
+            return (
+              s.targetMode === 'coredump' &&
+              s.targetAttached &&
+              s.gdbReady &&
+              s.programLoaded &&
+              s.setupPending === 0 &&
+              !s.targetOperationInProgress &&
+              win.webgdb.consoleText().includes('加载 ELF：hello.elf') &&
+              win.webgdb.consoleText().includes('target remote /dev/coredump') &&
+              win.webgdb.consoleText().includes('加载 GDB 脚本：hello-script.gdb')
+            );
+          },
+          'coredump target',
+        );
+        assert(state().generation === initialGeneration, 'loading the ELF restarted GDB');
+        if (errors.length) throw new Error(`page errors: ${errors.join('; ')}`);
+        assert(doc.getElementById('program-name').textContent.includes('hello.elf'), 'program name not shown');
+        assert(doc.getElementById('target-name').textContent.includes('coredump'), 'target name not shown');
+        assert(doc.getElementById('console-status').textContent.includes('快照'), 'coredump status not shown');
+        assert(doc.getElementById('console-input').disabled === false, 'console should be enabled');
+        assert(doc.getElementById('gdb-status').textContent.includes('GDB 就绪'), 'GDB status not shown');
+        mark('coredump target is shown only in the console');
+
+        const helloBeforeElf = consoleCount('hello-from-script');
+        await win.webgdb.run('hello_from_script');
+        await waitFor(
+          () => consoleCount('hello-from-script') > helloBeforeElf,
+          'GDB script command output after ELF load',
+        );
+        const scriptMatches = await win.webgdb.queryCompletions('hello_');
+        assert(
+          scriptMatches.includes('hello_from_script'),
+          'MI completion did not find the user-defined script command',
+        );
+        mark('GDB script is sourced when GDB starts');
+
+        const generationBeforeScriptReload = state().generation;
+        const scriptLoadsBefore = consoleCount('加载 GDB 脚本：hello-script.gdb');
+        await win.webgdb.loadScript(
+          new File([scriptText], 'hello-script.gdb', { type: 'text/plain' }),
+        );
+        await waitFor(
+          () => {
+            const s = state();
+            return (
+              s.generation === generationBeforeScriptReload &&
+              s.setupPending === 0 &&
+              s.targetMode === 'coredump' &&
+              s.targetAttached &&
+              !s.targetOperationInProgress &&
+              consoleCount('加载 GDB 脚本：hello-script.gdb') > scriptLoadsBefore &&
+              s.coredump?.sections === 3
+            );
+          },
+          'GDB script reload while running',
+        );
+        const helloBeforeReload = consoleCount('hello-from-script');
+        await win.webgdb.run('hello_from_script');
+        await waitFor(
+          () => consoleCount('hello-from-script') > helloBeforeReload,
+          'GDB script command after reload',
+        );
+        mark('loading a GDB script while GDB is running re-sources it without restarting GDB');
+
+        const elfLoadsBefore = consoleCount('加载 ELF：hello.elf');
+        await win.webgdb.loadProgram(
+          new File([elfBytes], 'hello.elf', { type: 'application/octet-stream' }),
+        );
+        await waitFor(
+          () => {
+            const s = state();
+            return (
+              s.generation === initialGeneration &&
+              s.setupPending === 0 &&
+              s.programLoaded === true &&
+              s.targetMode === 'coredump' &&
+              s.targetAttached &&
+              !s.targetOperationInProgress &&
+              consoleCount('加载 ELF：hello.elf') > elfLoadsBefore
+            );
+          },
+          'ELF reload while coredump target attached',
+        );
+        mark('loading a new ELF detaches and reattaches coredump without restarting GDB');
+
+        const matches = await win.webgdb.queryCompletions('print add_n');
+        assert(matches.includes('print add_numbers'), 'MI completion did not find add_numbers');
+        const consoleInput = doc.getElementById('console-input');
+        const setInput = (value) => {
+          consoleInput.focus();
+          consoleInput.value = value;
+          consoleInput.setSelectionRange(value.length, value.length);
+          consoleInput.dispatchEvent(new Event('input', { bubbles: true }));
+        };
+        const press = (key, options = {}) =>
+          consoleInput.dispatchEvent(
+            new KeyboardEvent('keydown', {
+              key,
+              code: key,
+              bubbles: true,
+              cancelable: true,
+              ...options,
+            }),
+          );
+        setInput('print add_n');
+        press('Tab');
+        await waitFor(
+          () => consoleInput.value === 'print add_numbers',
+          'single completion applied',
+        );
+        setInput('info f');
+        press('Tab');
+        const popover = doc.getElementById('completion-popover');
+        await waitFor(
+          () => !popover.hidden && popover.querySelectorAll('.completion-item').length > 0,
+          'completion popover',
+        );
+        assert(popover.textContent.includes('info functions'), 'completion popover missing info functions');
+        press('Escape');
+        assert(popover.hidden, 'Escape did not close the completion popover');
+        mark('Tab completion works in the GDB console');
+
+        // Enter must not disable or blur the input.  A second command typed
+        // while the first one is still in flight is queued by MiSession.
+        setInput('print 0x1111');
+        consoleInput.focus();
+        press('Enter');
+        assert(doc.activeElement === consoleInput, 'input lost focus after Enter');
+        assert(consoleInput.disabled === false, 'input disabled after Enter');
+        setInput('print 0x2222');
+        consoleInput.focus();
+        press('Enter');
+        await waitFor(
+          () => {
+            const text = win.webgdb.consoleText();
+            return text.includes('4369') && text.includes('8738');
+          },
+          'queued console commands',
+        );
+        assert(doc.activeElement === consoleInput, 'input lost focus after command');
+        assert(consoleInput.disabled === false, 'input disabled after command');
+        mark('Enter keeps input focus and queues commands');
+
+        // Selecting console output must keep focus in the command input so
+        // Ctrl+C copies the console selection and Ctrl+V pastes into the input.
+        setInput('');
+        const consoleOutput = doc.getElementById('console-output');
+        const xtermScreen = consoleOutput.querySelector('.xterm-screen');
+        assert(xtermScreen, 'xterm screen element is missing');
+        const screenRect = xtermScreen.getBoundingClientRect();
+        const mouse = (target, type, x, y) =>
+          target.dispatchEvent(
+            new win.MouseEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              view: win,
+              button: 0,
+              buttons: type === 'mouseup' ? 0 : 1,
+              clientX: x,
+              clientY: y,
+              detail: 1,
+            }),
+          );
+        consoleInput.focus();
+        const selectionStartX = screenRect.left + 2;
+        const selectionEndX =
+          screenRect.left + Math.min(200, screenRect.width - 2);
+        mouse(xtermScreen, 'mousedown', selectionStartX, screenRect.top + 4);
+        assert(
+          doc.activeElement === consoleInput,
+          'console mousedown blurred the command input',
+        );
+        mouse(doc, 'mousemove', selectionEndX, screenRect.bottom - 4);
+        mouse(doc, 'mouseup', selectionEndX, screenRect.bottom - 4);
+        await wait(50);
+        assert(
+          doc.activeElement === consoleInput,
+          'selecting console output blurred the command input',
+        );
+
+        const clipboardWrites = [];
+        Object.defineProperty(win.navigator, 'clipboard', {
+          configurable: true,
+          value: {
+            writeText: async (text) => {
+              clipboardWrites.push(text);
+            },
+          },
+        });
+        try {
+          const copyKey = new win.KeyboardEvent('keydown', {
+            key: 'c',
+            code: 'KeyC',
+            ctrlKey: true,
+            bubbles: true,
+            cancelable: true,
+          });
+          consoleInput.dispatchEvent(copyKey);
+          assert(
+            copyKey.defaultPrevented,
+            'Ctrl+C did not copy the console selection',
+          );
+          await waitFor(
+            () => clipboardWrites.length > 0,
+            'console selection clipboard write',
+          );
+          assert(
+            clipboardWrites[0].trim().length > 0,
+            'Ctrl+C copied an empty console selection',
+          );
+          assert(
+            doc.activeElement === consoleInput,
+            'Ctrl+C moved focus away from the command input',
+          );
+          const pasteKey = new win.KeyboardEvent('keydown', {
+            key: 'v',
+            code: 'KeyV',
+            ctrlKey: true,
+            bubbles: true,
+            cancelable: true,
+          });
+          consoleInput.dispatchEvent(pasteKey);
+          assert(
+            !pasteKey.defaultPrevented,
+            'Ctrl+V was intercepted instead of pasting into the input',
+          );
+          assert(
+            doc.activeElement === consoleInput,
+            'Ctrl+V moved focus away from the command input',
+          );
+        } finally {
+          delete win.navigator.clipboard;
+        }
+        mark('selecting console output keeps input focus and Ctrl+C/Ctrl+V work');
+
+        setInput('');
+        await win.webgdb.run('info registers a0 a1 pc');
+        await waitFor(
+          () => {
+            const text = win.webgdb.consoleText();
+            return (
+              /a0\s+0x0\b/.test(text) &&
+              /a1\s+0x0\b/.test(text) &&
+              /pc\s+0x0\b/.test(text)
+            );
+          },
+          'console registers start cleared',
+        );
+        await win.webgdb.run('x/s 0x20001000');
+        await waitFor(
+          () => win.webgdb.consoleText().includes('coredump-memory!'),
+          'console memory output',
+        );
+        mark('GDB console executes commands against the target');
+
+        let badCommandFailed = false;
+        try {
+          await win.webgdb.run('webgdb_undefined_command_xyz');
+        } catch {
+          badCommandFailed = true;
+        }
+        assert(badCommandFailed, 'undefined GDB command should fail');
+        await waitFor(
+          () =>
+            win.webgdb
+              .consoleText()
+              .includes('Undefined command: "webgdb_undefined_command_xyz"'),
+          'undefined GDB command error output',
+        );
+        await wait(100);
+        assert(
+          consoleCount('Undefined command: "webgdb_undefined_command_xyz"') === 1,
+          'GDB command error should be printed exactly once',
+        );
+        mark('failed GDB commands are printed once');
+
+        const multiLog = await (
+          await fetch('/test/fixtures/bflb-coredump.log')
+        ).text();
+        const multiParsed = await win.webgdb.loadCoredump(multiLog);
+        assert(
+          multiParsed.count === 3,
+          'multi-block fixture should parse into 3 blocks',
+        );
+        await waitFor(
+          () => {
+            const s = state();
+            return (
+              s.generation === initialGeneration &&
+              s.coredump?.blocks === 3 &&
+              s.coredump?.selectedIndex === 0 &&
+              s.coredump?.sections === 11 &&
+              s.targetMode === 'coredump' &&
+              s.targetAttached &&
+              s.setupPending === 0 &&
+              !s.targetOperationInProgress
+            );
+          },
+          'multi-block coredump target',
+        );
+        const blockPicker = doc.getElementById('coredump-block-picker');
+        const blockSelect = doc.getElementById('coredump-block-select');
+        assert(!blockPicker.hidden, 'coredump block selector should be visible');
+        assert(
+          blockSelect.options.length === 3,
+          'block selector should list all coredump blocks',
+        );
+        assert(
+          blockSelect.value === '0',
+          'block selector should default to the block with most valid memory',
+        );
+        blockSelect.value = '1';
+        blockSelect.dispatchEvent(new win.Event('change', { bubbles: true }));
+        await waitFor(
+          () => {
+            const s = state();
+            return (
+              s.generation === initialGeneration &&
+              s.coredump?.blocks === 3 &&
+              s.coredump?.selectedIndex === 1 &&
+              s.coredump?.sections === 2 &&
+              s.targetMode === 'coredump' &&
+              s.targetAttached &&
+              s.setupPending === 0 &&
+              !s.targetOperationInProgress &&
+              doc.getElementById('target-name').title.includes('使用第 2 个')
+            );
+          },
+          'coredump block switch',
+        );
+        assert(
+          blockSelect.value === '1',
+          'block selector did not keep the chosen block',
+        );
+        const invalidCoredump = await win.webgdb.loadCoredump(
+          '-+-+-+- BFLB COREDUMP v0.0.1 +-+-+-+',
+        );
+        assert(invalidCoredump === null, 'empty coredump log should be rejected');
+        assert(
+          state().coredump?.blocks === 3 &&
+            state().coredump?.selectedIndex === 1,
+          'rejected coredump log should not replace the current coredump',
+        );
+        await waitFor(
+          () =>
+            win.webgdb
+              .consoleText()
+              .includes('no valid BFLB coredump memory sections'),
+          'empty coredump error output',
+        );
+        mark('damaged blocks still parse and block switching works');
+
+        const generationBeforeClear = state().generation;
+        await win.webgdb.clearCoredump();
+        await waitFor(
+          () => {
+            const s = state();
+            return (
+              s.generation === generationBeforeClear &&
+              s.gdbReady &&
+              !s.starting &&
+              s.setupPending === 0 &&
+              s.programLoaded === true &&
+              s.coredump === null &&
+              s.targetMode === 'none' &&
+              !s.targetAttached &&
+              doc.getElementById('console-input').disabled === false
+            );
+          },
+          'clear coredump',
+        );
+        assert(doc.getElementById('clear-coredump').hidden, 'clear coredump button should be hidden');
+        assert(doc.getElementById('target-name').textContent.includes('未连接'), 'target should be disconnected');
+        mark('clearing coredump detaches the target without restarting GDB');
+
+        await win.webgdb.loadCoredump(logText);
+        await waitFor(
+          () => {
+            const s = state();
+            return (
+              s.generation === generationBeforeClear &&
+              s.setupPending === 0 &&
+              s.targetMode === 'coredump' &&
+              s.targetAttached &&
+              !s.targetOperationInProgress
+            );
+          },
+          'coredump reuse after ELF',
+        );
+        mark('loading coredump reuses the existing GDB session');
+
+        const generationBeforeRestart = state().generation;
+        await win.webgdb.restart();
+        await waitFor(
+          () => {
+            const s = state();
+            return (
+              s.generation === generationBeforeRestart + 1 &&
+              s.gdbReady &&
+              s.setupPending === 0 &&
+              s.programLoaded === true &&
+              s.targetMode === 'coredump' &&
+              s.targetAttached &&
+              !s.targetOperationInProgress
+            );
+          },
+          'restart with coredump',
+        );
+        assert(
+          win.webgdb.consoleText().includes('target remote /dev/coredump'),
+          'coredump target command missing after restart',
+        );
+        assert(
+          win.webgdb.consoleText().includes('加载 GDB 脚本：hello-script.gdb'),
+          'script was not reloaded after restart',
+        );
+        await win.webgdb.run('hello_from_script');
+        await waitFor(
+          () => win.webgdb.consoleText().includes('hello-from-script'),
+          'GDB script command after explicit restart',
+        );
+        mark('explicit restart reloads the ELF, coredump target and GDB script');
+
+        const generationBeforeClearScript = state().generation;
+        await win.webgdb.clearScript();
+        await waitFor(
+          () => {
+            const s = state();
+            return (
+              s.script === null &&
+              s.generation === generationBeforeClearScript &&
+              s.gdbReady &&
+              !s.starting &&
+              s.setupPending === 0 &&
+              !s.running
+            );
+          },
+          'GDB script clear',
+        );
+        assert(win.localStorage.getItem('webgdb.script.v1') === null, 'GDB script storage not cleared');
+        assert(doc.getElementById('clear-script').hidden, 'clear script button should be hidden');
+        mark('clearing the GDB script removes it without restarting GDB');
+
+        if (errors.length) {
+          throw new Error(`page errors: ${errors.join('; ')}`);
+        }
+        iframe.remove();
+        report(true, { consoleLength: win.webgdb.consoleText?.().length ?? 0 });
+      })().catch((error) => {
+        const debug = {};
+        try {
+          const doc = iframeEl?.contentDocument;
+          const win = iframeEl?.contentWindow;
+          if (doc) {
+            debug.uiState = win?.webgdb?.state;
+            debug.console = win?.webgdb?.consoleText?.()?.slice(-4000);
+            debug.body = doc.body?.innerText?.slice(0, 2000);
+            debug.testLog = logEl.textContent;
+          }
+        } catch (debugError) {
+          debug.debugError = String(debugError);
+        }
+        report(false, { ...describeError(error), debug });
+      });
+    </script>
+  </body>
+</html>

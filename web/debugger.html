@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WebGDB - Bouffalo Lab online coredump analysis</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="vendor/xterm.css" />
+    <link rel="stylesheet" href="debugger.css" />
+    <script src="vendor/xterm.js"></script>
+    <script src="vendor/xterm-addon-fit.js"></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="app-header">
+        <div class="brand">
+          <span class="brand-mark">gdb</span>
+          <div class="brand-copy">
+            <h1>WebGDB - Bouffalo Lab online coredump analysis</h1>
+            <span>riscv64 GNU GDB · MI3</span>
+          </div>
+        </div>
+        <nav class="header-actions" aria-label="文件和目标">
+          <label class="btn btn-primary">
+            <span>选择 ELF</span>
+            <input
+              id="program-input"
+              type="file"
+              accept=".elf,.out,.axf,.bin,.exe"
+              hidden
+            />
+          </label>
+          <label class="btn">
+            <span>选择 coredump 日志</span>
+            <input
+              id="coredump-input"
+              type="file"
+              accept=".log,.txt,text/plain"
+              hidden
+            />
+          </label>
+          <button id="clear-coredump" class="btn ghost" type="button" hidden>
+            清除 coredump
+          </button>
+          <button
+            id="script-manager-open"
+            class="btn"
+            type="button"
+            title="内置脚本、自定义脚本和拖放 source"
+          >
+            GDB 脚本
+          </button>
+          <span class="header-divider"></span>
+          <button
+            id="mcp-open"
+            class="btn ghost"
+            type="button"
+            title="查看 MCP debug session UUID 和 HTTPS 端点"
+            hidden
+          >
+            MCP 会话
+          </button>
+          <button
+            id="mcp-connect"
+            class="btn ghost"
+            type="button"
+            title="允许后才创建 UUID 并连接 MCP 转发 WebSocket；Agent 操作期间不要关闭窗口"
+            hidden
+          >
+            允许 Agent 连接
+          </button>
+          <button id="restart" class="btn ghost" type="button">重启 GDB</button>
+        </nav>
+      </header>
+
+      <main class="console-layout">
+        <section class="console-panel" aria-label="GDB 控制台">
+          <header class="console-header">
+            <div class="console-title">
+              <span class="panel-dot dot-console"></span>
+              <h2>GDB 控制台</h2>
+              <span id="console-status" class="console-status">未启动</span>
+            </div>
+            <div class="console-meta">
+              <span class="meta-item">
+                <span class="meta-label">程序</span>
+                <strong id="program-name">未加载</strong>
+              </span>
+              <span class="meta-item">
+                <span class="meta-label">目标</span>
+                <strong id="target-name">未连接</strong>
+              </span>
+              <label id="coredump-block-picker" class="meta-item" hidden>
+                <span class="meta-label">块</span>
+                <select
+                  id="coredump-block-select"
+                  class="meta-select"
+                  aria-label="选择 coredump 块"
+                ></select>
+              </label>
+              <span class="meta-item">
+                <span class="meta-label">脚本</span>
+                <strong id="script-name">未加载</strong>
+              </span>
+              <span id="gdb-status" class="pill" data-tone="neutral">
+                GDB 未启动
+              </span>
+              <span id="mcp-pill" class="pill" data-tone="neutral" hidden>
+                MCP 未连接
+              </span>
+              <span class="header-divider"></span>
+              <button id="clear-console" class="btn tiny ghost" type="button">
+                清空
+              </button>
+            </div>
+          </header>
+          <div id="mcp-keepalive" class="mcp-keepalive" hidden>
+            <strong>Agent 操作期间不要关闭此浏览器窗口。</strong>
+            <span>关闭页面或断线会结束当前 debug session，UUID 将失效。</span>
+          </div>
+          <div class="console-body">
+            <div id="console-output" class="console-output"></div>
+            <div class="console-input-row">
+              <span class="prompt-mark">gdb</span>
+              <input
+                id="console-input"
+                type="text"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                disabled
+                placeholder="加载 ELF 后输入 GDB 命令，Tab 补全"
+              />
+            </div>
+            <div id="completion-popover" class="completion-popover" hidden></div>
+          </div>
+        </section>
+      </main>
+      <footer class="app-footer">
+        <span>
+          Copyright © 2026 Virus.V (BA4VVT) ·
+          <a href="../LICENSE">BSD-3-Clause</a>
+        </span>
+        <span>
+          GDB <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0-or-later</a> ·
+          GitHub:
+          <a
+            href="https://github.com/Virus-V/WebGDB"
+            target="_blank"
+            rel="noopener noreferrer"
+            >https://github.com/Virus-V/WebGDB</a
+          >
+        </span>
+      </footer>
+    </div>
+
+    <div id="script-modal" class="modal-backdrop" hidden>
+      <section
+        class="modal script-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="script-modal-title"
+      >
+        <header class="modal-header">
+          <div>
+            <h2 id="script-modal-title">GDB 脚本</h2>
+            <p>选择内置脚本，或拖入自己的 .gdb 文件；加载后会自动 source。</p>
+          </div>
+          <button
+            id="script-manager-close"
+            class="icon-close"
+            type="button"
+            aria-label="关闭"
+          >
+            ×
+          </button>
+        </header>
+        <div class="modal-body script-manager-body">
+          <div id="script-dropzone" class="script-dropzone">
+            <div class="script-dropzone-copy">
+              <strong>拖入 .gdb 脚本</strong>
+              <span>松开后自动加入“我的脚本”并 source</span>
+            </div>
+            <label class="btn small">
+              <span>选择文件</span>
+              <input
+                id="script-input"
+                type="file"
+                accept=".gdb,.GDB,.txt,text/plain"
+                hidden
+              />
+            </label>
+          </div>
+          <section class="script-section">
+            <header class="script-section-header">
+              <h3>内置脚本</h3>
+              <span id="builtin-script-count" class="script-count">0</span>
+            </header>
+            <div id="builtin-script-list" class="script-list"></div>
+          </section>
+          <section class="script-section">
+            <header class="script-section-header">
+              <h3>我的脚本</h3>
+              <span id="user-script-count" class="script-count">0</span>
+            </header>
+            <div id="user-script-list" class="script-list"></div>
+          </section>
+          <div class="script-manager-footer">
+            <button
+              id="clear-script"
+              class="btn small ghost"
+              type="button"
+              hidden
+            >
+              清除当前脚本
+            </button>
+            <button id="script-manager-cancel" class="btn small" type="button">
+              关闭
+            </button>
+          </div>
+          <p class="modal-hint">
+            加载脚本不会重启 GDB；切换脚本时，之前已定义的命令会保留在当前 GDB 会话中。
+          </p>
+        </div>
+      </section>
+    </div>
+
+    <div id="mcp-modal" class="modal-backdrop" hidden>
+      <section
+        class="modal mcp-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="mcp-title"
+      >
+        <header class="modal-header">
+          <div>
+            <h2 id="mcp-title">MCP 调试会话</h2>
+            <p>把会话 UUID 交给本地 agent，让它通过 HTTPS MCP 驱动这个页面的 GDB。</p>
+          </div>
+          <button
+            id="mcp-close"
+            class="icon-close"
+            type="button"
+            aria-label="关闭"
+          >
+            ×
+          </button>
+        </header>
+        <div class="modal-body mcp-modal-body">
+          <p id="mcp-window-warning" class="mcp-modal-warning">
+            Agent 操作期间不要关闭此浏览器窗口；关闭页面或断线会结束当前 debug
+            session，UUID 将失效。
+          </p>
+          <div class="ws-row">
+            <span id="mcp-modal-status" class="pill" data-tone="neutral">
+              未连接
+            </span>
+            <button id="mcp-modal-toggle" class="btn small" type="button">
+              允许 Agent 连接
+            </button>
+          </div>
+          <div class="field">
+            <span>Debug session UUID（作为 session_id）</span>
+            <div class="copy-field">
+              <input
+                id="mcp-session-id"
+                type="text"
+                readonly
+                spellcheck="false"
+                placeholder="连接后生成"
+              />
+              <button id="mcp-copy-session" class="btn small" type="button">
+                复制
+              </button>
+            </div>
+          </div>
+          <div class="field">
+            <span>MCP 端点（HTTPS，Streamable HTTP）</span>
+            <div class="copy-field">
+              <input
+                id="mcp-url"
+                type="text"
+                readonly
+                spellcheck="false"
+                placeholder="未启用"
+              />
+              <button id="mcp-copy-url" class="btn small" type="button">
+                复制
+              </button>
+            </div>
+          </div>
+          <div class="field">
+            <span>给大模型的 Prompt（自动生成）</span>
+            <textarea
+              id="mcp-prompt"
+              class="mcp-prompt"
+              readonly
+              spellcheck="false"
+              rows="12"
+              placeholder="点击“允许 Agent 连接”后自动生成"
+            ></textarea>
+            <div class="mcp-prompt-actions">
+              <button
+                id="mcp-copy-prompt"
+                class="btn small"
+                type="button"
+                disabled
+              >
+                复制 Prompt
+              </button>
+            </div>
+          </div>
+          <p class="modal-hint">
+            只有点击“允许 Agent 连接”后才会创建 UUID 并建立到服务器的 WebSocket；
+            把上面的 UUID 复制给本地 agent，作为 debugger_session_info /
+            debugger_command 的 session_id。MCP 不提供会话列表，agent 只能使用
+            你提供的这个 UUID。浏览器中的 ELF/coredump 就是被调试环境；加载完成后
+            页面需要保持打开，关闭页面或断线会失效并生成新的 UUID。也可以直接复制
+            上面的 Prompt，它会要求 agent 先执行 <code>help user-defined</code>
+            查看当前可用的 helper 函数。
+          </p>
+          <div class="modal-actions">
+            <button id="mcp-cancel" class="btn ghost" type="button">关闭</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div id="toast" class="toast" hidden></div>
+    <script type="module" src="debugger.js"></script>
+  </body>
+</html>
