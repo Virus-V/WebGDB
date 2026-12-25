@@ -1,22 +1,22 @@
-# webgdb — 在浏览器里运行的 riscv64 GNU GDB 与 BFLB coredump 调试器
+# WebGDB — 解决Bouffalo Coredump分析的最后一个痛点
 
-把 GNU GDB 16.0.50（`--target=riscv64-unknown-elf`）用 Emscripten 编译成 wasm32，
-直接在浏览器里调试 RISC-V ELF、分析 BFLB 串口 `coredump.log`，并通过 HTTPS MCP
-交给本地 agent 调试。
+是不是在嵌入式开发时经常遇到 Exception？我们设计了 Coredump 机制：系统跑飞时，
+把整个异常现场通过串口输出，之后再配合固件 ELF 还原现场、排查问题。现在，整条
+流程都打包进了浏览器——打开一个网页就能搞定，还支持接入大模型帮你 Debug。
 
-默认入口是一个由 GDB/MI3 驱动的 GDB 控制台：页面主体只保留 GDB 输出和命令输入
-框，带 Tab 补全；不显示调用栈、断点、反汇编、内存或寄存器侧栏，这些都在控制台里
-用 GDB 命令查看。
+WebGDB 把 GNU GDB 16.0.50（`--target=riscv64-unknown-elf`）用 Emscripten 编译成
+wasm32，直接在浏览器里调试 RISC-V ELF、分析 BFLB 串口 `coredump.log`，并通过
+HTTPS MCP 交给本地 agent 调试。
 
 ![webgdb 分析 BFLB coredump](docs/ui-coredump.png)
 
 ## 功能特性
 
-- 浏览器内运行完整 GDB（不是把 GDB 丢进虚拟机），界面通过 GDB/MI3 驱动
+- 浏览器内运行完整 GDB（不是把 GDB 丢进虚拟机）
 - 调试器界面只有 GDB 控制台：只读 xterm 输出、命令输入框、历史记录和候选列表；
   `bt`、`break`、`disassemble`、`x/`、`info registers`、`continue` 等命令都照常
   可用
-- 控制台 Tab 补全走 MI3 `-complete`，可以补全命令、符号和文件名
+- 控制台支持 Tab 补全，可以补全命令、符号和文件名
 - 可以选择 GDB 命令脚本（`.gdb`），每次 GDB 启动时自动 `source`；脚本里定义的命令
   可以直接在控制台使用。脚本内容保存在浏览器 `localStorage`，刷新后自动恢复
 - 选择或拖入 riscv64 ELF，加载符号和 DWARF；支持 RV32/RV64 RISC-V ELF
@@ -486,6 +486,10 @@ Remote Serial Protocol 的通道。GDB 的 `target remote /dev/coredump` 只连�
 
 相关参考：
 
+- [BugKiller](https://github.com/Virus-V/bugkiller)：博流 BL60x 系列的 GDB 调试
+  工具，支持 JTAG 在线调试和离线异常现场调试。
+- [bugkiller_dump](https://github.com/Virus-V/bugkiller_dump)：Bouffalo Lab
+  coredump 日志解析器；本项目 coredump 的解析规则以它为准。
 - [wasm-webterm](https://github.com/cryptool-org/wasm-webterm)：早期 GDB wasm
   方案里使用的 xterm.js terminal addon。
 - Emscripten [JSPI 文档](https://emscripten.org/docs/porting/asyncify.html) 与
