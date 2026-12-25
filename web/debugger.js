@@ -431,6 +431,16 @@ class DebuggerApp {
     $('mcp-copy-prompt').addEventListener('click', () => {
       this.copyText($('mcp-prompt').value, 'Prompt ');
     });
+    // Keep the MCP debug session alive unless the user explicitly confirms
+    // leaving the page. Browsers restrict beforeunload to a generic prompt;
+    // custom wording cannot be shown.
+    window.addEventListener('beforeunload', (event) => {
+      if (!this.bridgeActive()) {
+        return;
+      }
+      event.preventDefault();
+      event.returnValue = '';
+    });
     const scriptModal = $('script-modal');
     const scriptDropzone = $('script-dropzone');
     let dragDepth = 0;

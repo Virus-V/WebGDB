@@ -19,6 +19,7 @@ server-go/                 Go 服务器：浏览器会话 + HTTPS MCP + 静态�
   cmd/webgdb-server/       命令行入口
   internal/webgdb/         WebSocket 会话 hub、MCP、TLS 和静态文件
 test/                      离线 / coredump / 浏览器 / MCP 测试和测试固件
+tools/                     本地 Firefox / MCP 会话辅助工具
 web/                       浏览器页面、xterm.js、worker、GDB 客户端封装
   debugger.html/.css/.js   MI3 调试器界面
   mi-parser.mjs / mi-session.mjs  GDB/MI3 解析器和串行命令会话
@@ -226,7 +227,22 @@ npm run test:all            # 七个一起跑
   `/tools/gdb` 为 base path，在真实浏览器页面加载 ELF/coredump，确认点击“允许 Agent
   连接”前没有 UUID/WebSocket，然后通过 HTTPS MCP 用 UUID 手动设置 `$pc`/`$sp`/
   `$ra` 并执行 `bt` 和 `info registers pc`，并确认 MCP 工具列表里没有会话枚举接口、
-  错误提示不会泄露其他会话 UUID。
+  错误提示不会泄露其他会话 UUID；还会检查 MCP 会话活跃时关闭页面会触发确认，
+  断开后确认会被移除。
+
+### 手动会话工具
+
+`tools/webgdb-browser.mjs` 使用 Firefox Marionette 打开调试器页面，上传 ELF 和
+coredump、点击“允许 Agent 连接”，打印 `WEBGDB_SESSION {...}` 后保持浏览器和 MCP
+会话打开，适合手动或交给 agent 调试线上/本地实例：
+
+```sh
+node tools/webgdb-browser.mjs --url http://127.0.0.1:8080/ \
+  --elf test/fixtures/hello.elf --log test/fixtures/hello-coredump.log
+```
+
+需要 Firefox ESR 和 Node.js 26；可用 `FIREFOX=/path/to/firefox` 指定浏览器。
+Ctrl-C 关闭浏览器并结束会话，更多选项见 `--help`。
 
 测试固件：
 

@@ -272,7 +272,8 @@ NODE_EXTRA_CA_CERTS="$PWD/.webgdb/tls/ca.pem" \
    `debugger_command`。
 5. 页面保持打开。连接期间界面会显示“Agent 操作期间不要关闭此浏览器窗口”的提示条。
    点击“断开 Agent 连接”会关闭 WebSocket 并销毁会话；刷新、关闭页面或断线也会结束
-   旧 UUID，重新开启或重连后会生成新的 UUID。
+   旧 UUID，重新开启或重连后会生成新的 UUID。MCP 连接活跃时关闭或刷新页面会先弹出
+   浏览器原生确认框；确认离开后浏览器会自动关闭 WebSocket，服务器随即清理该会话。
 
 Agent 侧典型调用：
 
