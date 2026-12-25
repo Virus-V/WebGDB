@@ -1,0 +1,146 @@
+# WebGDB 使用指南
+
+> WebGDB 是一个在线 RISC-V coredump 分析工具。用户在浏览器中上传固件 ELF 和 BFLB 串口 coredump 日志后，可以查看寄存器、内存、反汇编和调用栈；也可以通过 MCP 把这次调试会话交给本地 AI agent 操作。
+
+## 访问地址
+
+| 用途 | 地址 |
+| --- | --- |
+| 调试器页面 | https://open.bouffalolab.com/tools/gdb/ |
+| MCP 端点 | https://open.bouffalolab.com/tools/gdb/mcp |
+| 本说明 | https://open.bouffalolab.com/tools/gdb/llm.txt |
+
+## 适用场景
+
+- 分析 Bouffalo Lab（BFLB）设备的 RISC-V 串口 coredump，无需在本地安装交叉调试环境或先转换日志格式。
+- 加载崩溃固件的 ELF 后，查看符号、内存、寄存器、反汇编和调用栈。
+- 让支持 MCP 的 agent 直接操作浏览器里的当前调试会话，例如查寄存器、读内存、反汇编和回溯，并基于输出给出分析结论。
+
+## 使用限制
+
+- **只能分析静态 coredump**：不能执行程序，不支持 `run`、`continue`、`step`、`next`、`finish`，也不支持连接在线板卡或远程目标。
+- **页面只有 GDB 控制台**：没有调用栈、寄存器、内存等侧栏，请用 `bt`、`info registers`、`x/`、`disassemble` 等命令查看。
+- **寄存器不会自动还原**：连接 coredump 后寄存器初始为 0。做回溯或查看栈之前，需要先设置 `$pc`、`$sp`、`$ra` 等寄存器。
+- **不支持上传源码**：`list` 等需要读取源码文件的命令无法显示源码；ELF 中的符号、类型和反汇编仍然可用。
+- **支持范围**：只支持 BFLB COREDUMP v0.0.1 格式；支持 RV32/RV64 RISC-V ELF，浮点支持 soft/single/double（不支持 quad）；不支持多核视图。符号级调试支持 C、C++ 和汇编。
+- **多个 coredump 块**：默认选择有效内存最多的块；如果需要分析其他块，可在页面顶部“块”下拉框切换。
+- **内存读取范围**：只能读取 coredump 日志和 ELF 覆盖的地址，其他地址会返回 memory error。
+- **浏览器要求**：请使用 Chrome/Edge 137+、Firefox 153+ 或 Safari 27+。
+
+## 第一次使用准备
+
+不需要安装 Node.js、Go、GDB、gdbserver 或其他本地工具，也不需要执行 `npm install`。只需要：
+
+1. 满足上述要求的浏览器；
+2. 支持 MCP Streamable HTTP 的 agent 客户端；
+3. 产生这次崩溃的固件 ELF，以及对应的 BFLB `coredump.log`。
+
+## 浏览器端操作
+
+1. 打开调试器页面，等待 GDB 就绪。
+2. 点击“选择 ELF”（或拖入 ELF），加载产生崩溃的固件。
+3. 点击“选择 coredump 日志”（或拖入日志）。顺序不限；加载后页面会自动解析日志并连接 coredump。
+4. 确认程序（ELF）和目标（coredump）已加载。如果有多个 coredump 块，在顶部“块”下拉框选择要分析的块。
+5. 点击“允许 Agent 连接”，打开“MCP 会话”窗口，复制显示的 Debug Session UUID（也可以直接复制窗口自动生成的 Prompt）交给 agent。
+6. agent 操作期间保持页面打开。刷新、关闭页面、点击“断开 Agent 连接”或网络断开后，旧 UUID 会失效；重新连接会生成新的 UUID。
+
+## MCP 配置
+
+webgdb 使用 HTTPS 上的 Streamable HTTP MCP，端点固定为：
+
+```text
+https://open.bouffalolab.com/tools/gdb/mcp
+```
+
+### Claude Code
+
+```sh
+claude mcp add --transport http webgdb https://open.bouffalolab.com/tools/gdb/mcp
+```
+
+### 通用 MCP JSON
+
+支持流式 HTTP MCP 的客户端可以使用等价的 HTTP 配置（不同客户端对传输字段的命名可能不同）：
+
+```json
+{
+  "mcpServers": {
+    "webgdb": {
+      "type": "http",
+      "url": "https://open.bouffalolab.com/tools/gdb/mcp"
+    }
+  }
+}
+```
+
+当前公开端点无需认证。如果连接时返回 401，请向服务管理员确认是否需要认证令牌。
+
+## 把会话交给 Agent
+
+把浏览器里的 UUID 和下面的提示词交给 agent 即可：
+
+```text
+请通过 webgdb MCP 分析我的调试会话，session_id 是 <浏览器里显示的 UUID>。
+先调用 debugger_session_info 确认状态，再执行 help user-defined 查看可用的自定义 helper 命令。
+每次只发送一条 GDB 命令；先告诉我你看到的 ELF、coredump 和可用的 helper。
+```
+
+agent 的推荐工作流：
+
+1. 向用户索取 Debug Session UUID。MCP 不提供会话列表，必须使用用户提供的 UUID，不要猜测或遍历其他会话。
+2. 调用 `debugger_session_info`，确认会话已连接、GDB 已就绪，并检查页面状态里 ELF、coredump 和目标是否已加载。
+3. 执行 `help user-defined`，查看当前可用的 helper 命令；如果已加载默认脚本，可优先使用 `task_dump`、`task_list_ready`、`task_list_wait` 等 FreeRTOS 调试命令。
+4. 用 `debugger_command` 一次发送一条 GDB 命令。命令必须单行，不能包含换行或 NUL，最长 8192 字节；默认等待 30 秒，可用 `timeout_seconds` 调整为 1–300 秒。
+5. 需要回溯时，先根据日志中记录的 PC、SP、RA 等设置寄存器，或使用 helper 从 TCB 恢复上下文，然后再执行 `bt`：
+
+   ```gdb
+   set $pc = 0x...
+   set $sp = 0x...
+   set $ra = 0x...
+   bt
+   ```
+
+6. 用户切换 ELF、coredump 块或脚本后，重新调用 `debugger_session_info` 确认当前状态。
+
+超时只会结束这次 MCP 调用，GDB 中的命令可能仍在运行；如果命令卡住，后续命令可能继续排队。
+
+## MCP 工具
+
+| 工具 | 参数 | 说明 |
+| --- | --- | --- |
+| `debugger_session_info` | `session_id` | 查看会话连接状态、GDB 就绪状态以及页面上的 ELF、coredump、脚本和目标状态 |
+| `debugger_command` | `session_id`、`command`、`timeout_seconds`（可选） | 在页面的 GDB 中执行一条命令并返回输出 |
+
+- 两个工具都要求传入用户提供的 UUID。
+- 命令会以 `(mcp)` 前缀显示在页面控制台中；GDB 返回空输出时，工具返回 `(no output)`。
+- MCP 不提供会话发现或列表接口。
+
+## 常用 GDB 命令
+
+```gdb
+info registers
+info registers pc
+bt
+x/16wx $sp
+x/8i $pc
+disassemble <symbol>
+info functions <pattern>
+info address <symbol>
+ptype <type>
+p/x <expr>
+```
+
+先加载 ELF 才能使用符号、类型和反汇编命令；`bt` 依赖正确的 PC、SP、RA 等寄存器。
+
+## 注意事项
+
+- **UUID 是会话凭据**：只交给可信的 agent，不要发布到公开日志、群聊或不可信页面。
+- MCP 工具可以执行任意 GDB 命令，包括修改寄存器和调试内存；只让可信 agent 连接。
+- 用户断开连接或关闭页面后，agent 需要重新向用户获取 UUID。
+- 页面加载失败时，先确认浏览器版本符合要求，再查看浏览器控制台是否有错误信息。
+
+## 更多信息
+
+- 项目说明：[README](https://github.com/Virus-V/WebGDB/blob/main/README.md)
+- 源码仓库：[https://github.com/Virus-V/WebGDB](https://github.com/Virus-V/WebGDB)
+- BFLB coredump 解析参考：[bugkiller_dump](https://github.com/Virus-V/bugkiller_dump)

@@ -311,6 +311,20 @@ GDB；如果一条命令卡住，后续命令可能继续排队。命令会以 `
 
 更多部署相关的安全注意事项见 [部署文档](docs/DEPLOYMENT.md#安全说明)。
 
+### 给 Agent 的说明（llm.txt）
+
+Node 和 Go 服务器都会在部署前缀的根路径提供 `llm.txt`：Go 服务器把
+`<base>/llm.txt` 映射到 `web/llm.txt`，Node 服务器也提供同样的根路径别名。
+用户可以直接把地址交给 agent 拉取：
+
+- 公开实例：`https://open.bouffalolab.com/tools/gdb/llm.txt`
+- 本地默认：`http://localhost:8080/llm.txt`
+- 子路径部署：`<base>/llm.txt`
+
+文件面向 agent 说明系统用途和限制、首次使用的依赖、浏览器操作步骤、MCP 配置
+和工具参数、常用 GDB 命令及安全注意事项。源文件是 [web/llm.txt](web/llm.txt)，
+页面底部也提供了“Agent 文档 (llm.txt)”链接。
+
 ## How it works
 
 ### 整体架构
@@ -473,6 +487,8 @@ Remote Serial Protocol 的通道。GDB 的 `target remote /dev/coredump` 只连�
 - [构建与测试](docs/BUILDING.md)：依赖版本、wasm GDB 构建步骤、编译参数、GDB
   源码补丁、测试、目录结构和 GPL 对应源码包
 - [部署](docs/DEPLOYMENT.md)：Go 服务器选项、反向代理、子路径部署和安全注意事项
+- [给 Agent 的说明](web/llm.txt)：部署后可通过 `<base>/llm.txt` 拉取，介绍用途、
+  依赖、操作步骤、MCP 配置和限制
 
 ## 许可
 

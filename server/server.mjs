@@ -102,6 +102,11 @@ const httpServer = createServer(async (request, response) => {
       response.end();
       return;
     }
+    if (pathname === '/llm.txt') {
+      // The source file lives with the browser assets; expose it at the
+      // conventional site-root path for agents.
+      pathname = '/web/llm.txt';
+    }
 
     if (pathname.endsWith('/')) {
       pathname += 'index.html';

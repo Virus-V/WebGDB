@@ -120,3 +120,55 @@ func TestStaticLicenseFile(t *testing.T) {
 		}
 	}
 }
+
+func TestStaticLLMTXT(t *testing.T) {
+	root := t.TempDir()
+	const content = "# WebGDB agent guide\n"
+	if err := os.MkdirAll(filepath.Join(root, "web"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "web", "llm.txt"), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// The handler must serve the copy in web/, not an unrelated root file.
+	if err := os.WriteFile(filepath.Join(root, "llm.txt"), []byte("wrong file\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name     string
+		basePath string
+		path     string
+		wantCode int
+	}{
+		{name: "root", path: "/llm.txt", wantCode: http.StatusOK},
+		{name: "web", path: "/web/llm.txt", wantCode: http.StatusOK},
+		{name: "base path", basePath: "/tools/gdb", path: "/tools/gdb/llm.txt", wantCode: http.StatusOK},
+		{name: "base path web", basePath: "/tools/gdb", path: "/tools/gdb/web/llm.txt", wantCode: http.StatusOK},
+		{name: "outside base path", basePath: "/tools/gdb", path: "/llm.txt", wantCode: http.StatusNotFound},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := newTestServer(t, func(cfg *Config) {
+				cfg.Root = root
+				cfg.BasePath = tc.basePath
+			})
+			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+			rec := httptest.NewRecorder()
+			srv.HTTPHandler().ServeHTTP(rec, req)
+
+			if rec.Code != tc.wantCode {
+				t.Fatalf("GET %s: status = %d, want %d", tc.path, rec.Code, tc.wantCode)
+			}
+			if tc.wantCode != http.StatusOK {
+				return
+			}
+			if got := rec.Header().Get("Content-Type"); got != "text/plain; charset=utf-8" {
+				t.Fatalf("GET %s: Content-Type = %q", tc.path, got)
+			}
+			if rec.Body.String() != content {
+				t.Fatalf("GET %s: body = %q, want %q", tc.path, rec.Body.String(), content)
+			}
+		})
+	}
+}

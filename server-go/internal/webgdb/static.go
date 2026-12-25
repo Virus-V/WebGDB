@@ -89,6 +89,10 @@ func (s *Server) staticHandler() http.Handler {
 		case "/web", "/web/":
 			http.Redirect(w, r, s.cfg.BasePath+"/web/debugger.html", http.StatusFound)
 			return
+		case "/llm.txt":
+			// Keep the file in web/ (alongside the other browser assets) while
+			// exposing the conventional site-root URL for agents.
+			requestPath = "/web/llm.txt"
 		}
 		if !strings.HasPrefix(requestPath, "/") {
 			http.NotFound(w, r)
