@@ -121,8 +121,6 @@
           'user-script-list',
           'restart',
           'program-name',
-          'target-name',
-          'script-name',
           'console-status',
           'gdb-status',
           'console-output',
@@ -218,7 +216,6 @@
             state().script?.name === 'hello-script.gdb' &&
             state().script?.kind === 'user' &&
             state().setupPending === 0 &&
-            doc.getElementById('script-name').textContent.includes('hello-script.gdb') &&
             !doc.getElementById('clear-script').hidden &&
             [...doc.querySelectorAll('#user-script-list .script-row')].some(
               (row) => row.textContent.includes('hello-script.gdb'),
@@ -379,7 +376,6 @@
         assert(state().generation === initialGeneration, 'loading the ELF restarted GDB');
         if (errors.length) throw new Error(`page errors: ${errors.join('; ')}`);
         assert(doc.getElementById('program-name').textContent.includes('hello.elf'), 'program name not shown');
-        assert(doc.getElementById('target-name').textContent.includes('coredump'), 'target name not shown');
         assert(doc.getElementById('console-status').textContent.includes('快照'), 'coredump status not shown');
         assert(doc.getElementById('console-input').disabled === false, 'console should be enabled');
         assert(doc.getElementById('gdb-status').textContent.includes('GDB 就绪'), 'GDB status not shown');
@@ -687,7 +683,7 @@
               s.targetAttached &&
               s.setupPending === 0 &&
               !s.targetOperationInProgress &&
-              doc.getElementById('target-name').title.includes('使用第 2 个')
+              doc.getElementById('coredump-block-select').title.includes('使用第 2 个')
             );
           },
           'coredump block switch',
@@ -734,7 +730,10 @@
           'clear coredump',
         );
         assert(doc.getElementById('clear-coredump').hidden, 'clear coredump button should be hidden');
-        assert(doc.getElementById('target-name').textContent.includes('未连接'), 'target should be disconnected');
+        assert(
+          doc.getElementById('coredump-block-picker').hidden,
+          'coredump block selector should be hidden',
+        );
         mark('clearing coredump detaches the target without restarting GDB');
 
         await win.webgdb.loadCoredump(logText);

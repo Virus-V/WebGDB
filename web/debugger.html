@@ -86,29 +86,23 @@
                 <span class="meta-label">程序</span>
                 <strong id="program-name">未加载</strong>
               </span>
-              <span class="meta-item">
-                <span class="meta-label">目标</span>
-                <strong id="target-name">未连接</strong>
-              </span>
               <label id="coredump-block-picker" class="meta-item" hidden>
-                <span class="meta-label">块</span>
+                <span class="meta-label">Coredump 块</span>
                 <select
                   id="coredump-block-select"
                   class="meta-select"
                   aria-label="选择 coredump 块"
                 ></select>
               </label>
-              <span class="meta-item">
-                <span class="meta-label">脚本</span>
-                <strong id="script-name">未加载</strong>
-              </span>
+            </div>
+            <div class="console-actions">
               <span id="gdb-status" class="pill" data-tone="neutral">
                 GDB 未启动
               </span>
               <span id="mcp-pill" class="pill" data-tone="neutral" hidden>
                 MCP 未连接
               </span>
-              <span class="header-divider"></span>
+              <span class="header-divider console-divider"></span>
               <button id="clear-console" class="btn tiny ghost" type="button">
                 清空
               </button>

@@ -574,36 +574,6 @@ class DebuggerApp {
     programName.textContent = this.program?.name || '未加载';
     programName.title = this.program?.path || '';
 
-    let targetText = '未连接';
-    let targetTitle = '';
-    if (
-      this.targetMode === 'coredump' ||
-      (this.coredump && this.targetAttached)
-    ) {
-      targetText = 'coredump';
-      if (this.coredump) {
-        const parsed = this.coredump.parsed;
-        const lines = [
-          `coredump: ${this.coredump.name}`,
-          `coredump 块: ${parsed.count}，使用第 ${parsed.selectedIndex + 1} 个`,
-          `有效内存段: ${parsed.selected.sectionCount}`,
-        ];
-        const blockWarnings = parsed.selected.warnings.length;
-        if (blockWarnings) {
-          lines.push(`跳过 ${blockWarnings} 个校验失败段`);
-        }
-        targetTitle = lines.join('\n');
-      }
-    }
-    $('target-name').textContent = targetText;
-    $('target-name').title = targetTitle;
-
-    const scriptName = $('script-name');
-    if (scriptName) {
-      scriptName.textContent = this.script?.name || '未加载';
-      scriptName.title = this.script?.path || '';
-    }
-
     let stateText = '未启动';
     let stateTone = 'neutral';
     if (this.gdbFailed) {

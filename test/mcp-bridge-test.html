@@ -284,10 +284,6 @@
           throw new Error(`debugger page errors: ${pageErrors.join('; ')}`);
         }
         assert(
-          doc.getElementById('target-name').textContent.includes('coredump'),
-          'target is not shown as coredump',
-        );
-        assert(
           !doc.getElementById('console-input').disabled,
           'GDB console should be ready',
         );

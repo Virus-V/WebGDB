@@ -353,6 +353,7 @@ label.btn:focus-within {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  container-type: inline-size;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -363,11 +364,11 @@ label.btn:focus-within {
 }
 
 .console-header {
-  display: flex;
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+  gap: 8px 14px;
   min-height: 40px;
   padding: 6px 10px 6px 12px;
   border-bottom: 1px solid var(--border);
@@ -376,6 +377,7 @@ label.btn:focus-within {
 
 .mcp-keepalive {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 8px;
@@ -400,6 +402,7 @@ label.btn:focus-within {
   align-items: center;
   gap: 8px;
   min-width: 0;
+  white-space: nowrap;
 }
 
 .console-title h2 {
@@ -440,7 +443,7 @@ label.btn:focus-within {
   align-items: center;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 8px 12px;
+  gap: 6px 14px;
   min-width: 0;
   margin-left: auto;
 }
@@ -450,6 +453,7 @@ label.btn:focus-within {
   align-items: center;
   gap: 6px;
   min-width: 0;
+  white-space: nowrap;
 }
 
 .meta-label {
@@ -457,12 +461,14 @@ label.btn:focus-within {
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 
 .meta-item strong {
+  display: block;
+  flex: 0 1 auto;
   overflow: hidden;
   max-width: 220px;
+  min-width: 0;
   color: #1f2937;
   font-size: 11.5px;
   font-weight: 560;
@@ -471,6 +477,7 @@ label.btn:focus-within {
 }
 
 .meta-select {
+  min-width: 0;
   max-width: 210px;
   height: 23px;
   padding: 0 5px;
@@ -491,6 +498,15 @@ label.btn:focus-within {
 .meta-select:disabled {
   cursor: not-allowed;
   opacity: 0.55;
+}
+
+.console-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
 }
 
 .console-body {
@@ -1067,23 +1083,6 @@ label.btn:focus-within {
     padding: 6px 8px 8px;
   }
 
-  .console-header {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 6px;
-    padding: 8px 10px;
-  }
-
-  .console-meta {
-    width: 100%;
-    justify-content: flex-start;
-    margin-left: 0;
-  }
-
-  .meta-item strong {
-    max-width: 150px;
-  }
-
   .script-row {
     align-items: flex-start;
     flex-wrap: wrap;
@@ -1095,5 +1094,83 @@ label.btn:focus-within {
 
   .toast {
     top: 84px;
+  }
+}
+
+@container (max-width: 1240px) {
+  .console-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "title actions"
+      "meta meta";
+    gap: 9px 12px;
+    padding: 8px 10px 9px 12px;
+  }
+
+  .console-title {
+    grid-area: title;
+  }
+
+  .console-actions {
+    grid-area: actions;
+  }
+
+  .console-meta {
+    display: grid;
+    grid-area: meta;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    align-items: end;
+    justify-content: stretch;
+    gap: 8px 16px;
+    margin-left: 0;
+    padding-top: 9px;
+    border-top: 1px solid #e8eef4;
+  }
+
+  .meta-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    width: 100%;
+  }
+
+  .meta-item strong {
+    max-width: 100%;
+    width: 100%;
+    font-size: 12px;
+  }
+
+  .meta-select {
+    width: 100%;
+    max-width: none;
+  }
+}
+
+@container (max-width: 700px) {
+  .console-header {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "title"
+      "actions"
+      "meta";
+    gap: 8px;
+    padding: 8px 10px 9px;
+  }
+
+  .console-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 5px 8px;
+  }
+
+  .console-meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+  }
+}
+
+@container (max-width: 520px) {
+  .console-divider {
+    display: none;
   }
 }
