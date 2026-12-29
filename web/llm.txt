@@ -138,9 +138,3 @@ p/x <expr>
 - MCP 工具可以执行任意 GDB 命令，包括修改寄存器和调试内存；只让可信 agent 连接。
 - 用户断开连接或关闭页面后，agent 需要重新向用户获取 UUID。
 - 页面加载失败时，先确认浏览器版本符合要求，再查看浏览器控制台是否有错误信息。
-
-## 更多信息
-
-- 项目说明：[README](https://github.com/Virus-V/WebGDB/blob/main/README.md)
-- 源码仓库：[https://github.com/Virus-V/WebGDB](https://github.com/Virus-V/WebGDB)
-- BFLB coredump 解析参考：[bugkiller_dump](https://github.com/Virus-V/bugkiller_dump)
