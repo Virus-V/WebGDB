@@ -32,7 +32,7 @@
 不需要安装 Node.js、Go、GDB、gdbserver 或其他本地工具，也不需要执行 `npm install`。只需要：
 
 1. 满足上述要求的浏览器；
-2. 支持 MCP Streamable HTTP 的 agent 客户端；
+2. 支持 MCP Streamable HTTP 的 agent 客户端，或具备浏览器控制能力的 agent（见“通过浏览器控制使用”）；
 3. 产生这次崩溃的固件 ELF，以及对应的 BFLB `coredump.log`。
 
 ## 浏览器端操作
@@ -43,6 +43,19 @@
 4. 确认程序（ELF）和目标（coredump）已加载。如果有多个 coredump 块，在顶部“块”下拉框选择要分析的块。
 5. 点击“允许 Agent 连接”，打开“MCP 会话”窗口，复制显示的 Debug Session UUID（也可以直接复制窗口自动生成的 Prompt）交给 agent。
 6. agent 操作期间保持页面打开。刷新、关闭页面、点击“断开 Agent 连接”或网络断开后，旧 UUID 会失效；重新连接会生成新的 UUID。
+
+## 通过浏览器控制使用
+
+如果 agent 具备浏览器控制能力（无头浏览器、CDP、Playwright 等），即使没有安装 webgdb MCP，也可以自行操作调试器页面完成分析：
+
+1. 打开调试器页面，等待 GDB 就绪。
+2. 上传产生崩溃的固件 ELF 和 BFLB coredump 日志，方式与“浏览器端操作”相同。
+3. 根据是否已安装 webgdb MCP 选择后续方式：
+   - **已安装 webgdb MCP**：点击“允许 Agent 连接”，从“MCP 会话”窗口复制 Debug Session UUID，再按“把会话交给 Agent”的流程通过 MCP 操作。
+   - **未安装 webgdb MCP**：直接在页面 GDB 控制台逐条输入 GDB 命令（如 `bt`、`info registers`）并读取输出。
+4. 调试期间保持页面打开；静态 coredump、寄存器需手动设置等限制同“使用限制”。
+
+自动化工具也可以直接调用页面暴露的 `window.webgdb` 接口（如 `loadProgram()`、`loadCoredump()`、`run()`、`toggleMcp()`，UUID 见 `webgdb.mcp.sessionId`），无需模拟界面点击。
 
 ## MCP 配置
 
