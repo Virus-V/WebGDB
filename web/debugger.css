@@ -31,6 +31,10 @@
   display: none !important;
 }
 
+html.i18n-loading body {
+  visibility: hidden;
+}
+
 html,
 body {
   height: 100%;
@@ -171,6 +175,10 @@ label.btn:focus-within {
   height: 22px;
   margin: 0 2px;
   background: var(--border);
+}
+
+.language-toggle {
+  min-width: 64px;
 }
 
 .btn {

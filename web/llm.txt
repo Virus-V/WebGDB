@@ -44,6 +44,8 @@
 5. 点击“允许 Agent 连接”，打开“MCP 会话”窗口，复制显示的 Debug Session UUID（也可以直接复制窗口自动生成的 Prompt）交给 agent。
 6. agent 操作期间保持页面打开。刷新、关闭页面、点击“断开 Agent 连接”或网络断开后，旧 UUID 会失效；重新连接会生成新的 UUID。
 
+页面默认跟随系统语言显示中文或英文，可在顶部切换。英文界面下，对应按钮为 “Select ELF”“Select coredump log”“Allow agent connection”“Disconnect agent”，窗口为 “MCP session”。
+
 ## 通过浏览器控制使用
 
 如果 agent 具备浏览器控制能力（无头浏览器、CDP、Playwright 等），即使没有安装 webgdb MCP，也可以自行操作调试器页面完成分析：

@@ -6,7 +6,15 @@
 // a GDB Remote Serial Protocol transport: GDB's target remote only talks to
 // the in-page coredump RSP target (the bugkiller-style gdb server).
 
+import { translate } from './i18n.mjs';
+
 export const SESSION_PROTOCOL = 1;
+
+function bridgeErrorMessage(key, params) {
+  const language =
+    globalThis.document?.documentElement?.dataset.lang === 'zh' ? 'zh' : 'en';
+  return translate(language, key, params);
+}
 
 /**
  * Return the application base path for a page URL. Pages live at
@@ -173,7 +181,8 @@ export class SessionBridge {
     try {
       ws = new WebSocket(this.websocketUrl);
     } catch (error) {
-      this.lastError = error?.message || 'WebSocket 地址无效';
+      this.lastError =
+        error?.message || bridgeErrorMessage('error.websocketInvalidUrl');
       this.setState('disconnected');
       this.scheduleReconnect();
       return;
@@ -189,7 +198,7 @@ export class SessionBridge {
     };
     ws.onerror = () => {
       if (this.ws !== ws) return;
-      this.lastError = 'WebSocket 连接失败';
+      this.lastError = bridgeErrorMessage('error.websocketConnectFailed');
     };
     ws.onclose = () => {
       if (this.ws !== ws) return;
@@ -221,12 +230,15 @@ export class SessionBridge {
     try {
       message = JSON.parse(String(data));
     } catch {
-      this.lastError = '服务器消息不是合法 JSON';
+      this.lastError = bridgeErrorMessage('error.websocketInvalidMessage');
       return;
     }
     if (message.type === 'welcome') {
       if (message.protocol !== SESSION_PROTOCOL) {
-        this.lastError = `会话协议不兼容：服务器 ${message.protocol}，页面 ${SESSION_PROTOCOL}`;
+        this.lastError = bridgeErrorMessage(
+          'error.websocketProtocolMismatch',
+          { server: message.protocol, page: SESSION_PROTOCOL },
+        );
         this.stopped = true;
         const ws = this.ws;
         this.ws = null;
@@ -309,7 +321,8 @@ export class SessionBridge {
       this.ws.send(JSON.stringify(message));
       return true;
     } catch (error) {
-      this.lastError = error?.message || '发送失败';
+      this.lastError =
+        error?.message || bridgeErrorMessage('error.websocketSendFailed');
       return false;
     }
   }

@@ -66,6 +66,7 @@
       }
 
       (async () => {
+        localStorage.setItem('webgdb.language.v1', 'zh');
         const iframe = document.createElement('iframe');
         iframe.src = '../web/debugger.html?mcp=1';
         document.getElementById('frame-host').append(iframe);

@@ -81,6 +81,7 @@
         if (!hasJspi()) {
           throw new Error('WebAssembly JSPI is not available in this browser');
         }
+        localStorage.setItem('webgdb.language.v1', 'zh');
         const iframe = document.createElement('iframe');
         iframeEl = iframe;
         iframe.src = '/web/debugger.html';
@@ -803,6 +804,42 @@
         assert(win.localStorage.getItem('webgdb.script.v1') === null, 'GDB script storage not cleared');
         assert(doc.getElementById('clear-script').hidden, 'clear script button should be hidden');
         mark('clearing the GDB script removes it without restarting GDB');
+
+        doc.getElementById('language-toggle').click();
+        await waitFor(
+          () =>
+            doc.documentElement.lang === 'en' &&
+            doc.getElementById('restart').textContent.trim() === 'Restart GDB',
+          'English language switch',
+        );
+        assert(
+          doc.getElementById('program-name').textContent.includes('hello.elf'),
+          'language switch lost the loaded program name',
+        );
+        assert(
+          doc.getElementById('gdb-status').textContent.trim() === 'GDB ready',
+          'GDB status was not translated',
+        );
+        assert(
+          doc.getElementById('language-toggle').textContent.trim() === '中文',
+          'language toggle does not point back to Chinese',
+        );
+        assert(
+          win.localStorage.getItem('webgdb.language.v1') === 'en',
+          'language choice was not persisted',
+        );
+        doc.getElementById('language-toggle').click();
+        await waitFor(
+          () =>
+            doc.documentElement.lang === 'zh-CN' &&
+            doc.getElementById('restart').textContent.trim() === '重启 GDB',
+          'Chinese language switch',
+        );
+        assert(
+          doc.getElementById('language-toggle').textContent.trim() === 'English',
+          'language toggle does not point back to English',
+        );
+        mark('interface language can be switched between Chinese and English');
 
         if (errors.length) {
           throw new Error(`page errors: ${errors.join('; ')}`);

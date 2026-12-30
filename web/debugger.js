@@ -5,6 +5,12 @@ import {
   miQuote,
 } from './mi-session.mjs';
 import { discoverSessionBridge, SessionBridge } from './session-bridge.mjs';
+import {
+  applyTranslations,
+  detectLanguage,
+  saveLanguage,
+  translate,
+} from './i18n.mjs';
 
 const $ = (id) => document.getElementById(id);
 const wasmUrl = new URL('../dist/gdb.wasm', location.href).href;
@@ -92,6 +98,7 @@ function loadCoredumpModules() {
 
 class DebuggerApp {
   constructor() {
+    this.language = detectLanguage();
     this.worker = null;
     this.session = null;
     this.generation = 0;
@@ -148,6 +155,7 @@ class DebuggerApp {
     this.toastTimer = null;
     this.consoleFit = () => {};
 
+    this.applyLanguage();
     this.restoreScriptLibrary();
     this.initTerminal();
     this.bindEvents();
@@ -161,6 +169,39 @@ class DebuggerApp {
         return undefined;
       })
       .catch((error) => this.handleUiError(error));
+  }
+
+  // -------------------------------------------------------------------------
+  // Language
+
+  t(key, params = {}) {
+    return translate(this.language, key, params);
+  }
+
+  applyLanguage() {
+    const language = this.language;
+    document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en';
+    document.documentElement.dataset.lang = language;
+    document.title = this.t('app.title');
+    applyTranslations(document, language);
+    const toggle = $('language-toggle');
+    if (toggle) {
+      toggle.textContent = language === 'zh' ? 'English' : '中文';
+      toggle.lang = language === 'zh' ? 'en' : 'zh-CN';
+    }
+    document.documentElement.classList.remove('i18n-loading');
+  }
+
+  setLanguage(language) {
+    const next = language === 'zh' ? 'zh' : 'en';
+    if (next === this.language) {
+      return;
+    }
+    this.language = next;
+    saveLanguage(next);
+    this.applyLanguage();
+    this.updateAll();
+    this.renderScriptManager();
   }
 
   // -------------------------------------------------------------------------
@@ -314,7 +355,7 @@ class DebuggerApp {
     event.preventDefault();
     this.writeClipboardText(text).then((copied) => {
       if (!copied) {
-        this.showToast('复制失败，请手动选择文本', 'error');
+        this.showToast(this.t('error.copyFailed'), 'error');
       }
     });
     return true;
@@ -396,6 +437,9 @@ class DebuggerApp {
     $('restart').addEventListener('click', () => {
       this.restartGdb().catch((error) => this.handleUiError(error));
     });
+    $('language-toggle').addEventListener('click', () => {
+      this.setLanguage(this.language === 'zh' ? 'en' : 'zh');
+    });
 
     $('mcp-open').addEventListener('click', () => {
       $('mcp-modal').hidden = false;
@@ -414,22 +458,28 @@ class DebuggerApp {
     });
     $('mcp-connect').addEventListener('click', () => {
       this.toggleBridge().catch((error) =>
-        this.showToast(error?.message || 'MCP 连接失败', 'error'),
+        this.showToast(
+          error?.message || this.t('error.mcpConnectFailed'),
+          'error',
+        ),
       );
     });
     $('mcp-modal-toggle').addEventListener('click', () => {
       this.toggleBridge().catch((error) =>
-        this.showToast(error?.message || 'MCP 连接失败', 'error'),
+        this.showToast(
+          error?.message || this.t('error.mcpConnectFailed'),
+          'error',
+        ),
       );
     });
     $('mcp-copy-session').addEventListener('click', () => {
-      this.copyText(this.bridgeInfo.sessionId, '会话 UUID ');
+      this.copyText(this.bridgeInfo.sessionId, this.t('copy.sessionUuid'));
     });
     $('mcp-copy-url').addEventListener('click', () => {
-      this.copyText(this.bridgeInfo.mcpUrl, 'MCP 端点');
+      this.copyText(this.bridgeInfo.mcpUrl, this.t('copy.mcpUrl'));
     });
     $('mcp-copy-prompt').addEventListener('click', () => {
-      this.copyText($('mcp-prompt').value, 'Prompt ');
+      this.copyText($('mcp-prompt').value, this.t('copy.prompt'));
     });
     // Keep the MCP debug session alive unless the user explicitly confirms
     // leaving the page. Browsers restrict beforeunload to a generic prompt;
@@ -571,40 +621,40 @@ class DebuggerApp {
 
   renderStatus() {
     const programName = $('program-name');
-    programName.textContent = this.program?.name || '未加载';
+    programName.textContent = this.program?.name || this.t('console.notLoaded');
     programName.title = this.program?.path || '';
 
-    let stateText = '未启动';
+    let stateText = this.t('status.notStarted');
     let stateTone = 'neutral';
     if (this.gdbFailed) {
-      stateText = '错误';
+      stateText = this.t('status.error');
       stateTone = 'error';
     } else if (this.exited) {
-      stateText = '已退出';
+      stateText = this.t('status.exited');
       stateTone = 'neutral';
     } else if (this.starting) {
-      stateText = '启动中';
+      stateText = this.t('status.starting');
       stateTone = 'busy';
     } else if (this.targetOperationInProgress) {
-      stateText = '连接中';
+      stateText = this.t('status.connecting');
       stateTone = 'busy';
     } else if (this.setupPending > 0) {
-      stateText = '加载中';
+      stateText = this.t('status.loading');
       stateTone = 'busy';
     } else if (!this.program && this.coredump) {
-      stateText = '等待 ELF';
+      stateText = this.t('status.waitingElf');
       stateTone = 'busy';
     } else if (this.targetMode === 'coredump' && this.targetAttached) {
-      stateText = '快照';
+      stateText = this.t('status.snapshot');
       stateTone = 'ok';
     } else if (this.isRunning()) {
-      stateText = '运行中';
+      stateText = this.t('status.running');
       stateTone = 'running';
     } else if (this.program && this.coredump && !this.targetAttached) {
-      stateText = '等待连接';
+      stateText = this.t('status.waitingConnection');
       stateTone = 'busy';
     } else if (this.session?.ready) {
-      stateText = '就绪';
+      stateText = this.t('status.ready');
       stateTone = 'ready';
     }
     const consoleStatus = $('console-status');
@@ -613,19 +663,19 @@ class DebuggerApp {
 
     const gdbStatus = $('gdb-status');
     if (this.starting) {
-      gdbStatus.textContent = 'GDB 启动中';
+      gdbStatus.textContent = this.t('gdbStatus.starting');
       gdbStatus.dataset.tone = 'busy';
     } else if (this.gdbFailed) {
-      gdbStatus.textContent = 'GDB 错误';
+      gdbStatus.textContent = this.t('gdbStatus.error');
       gdbStatus.dataset.tone = 'error';
     } else if (this.exited) {
-      gdbStatus.textContent = 'GDB 已退出';
+      gdbStatus.textContent = this.t('gdbStatus.exited');
       gdbStatus.dataset.tone = 'neutral';
     } else if (this.session?.ready) {
-      gdbStatus.textContent = 'GDB 就绪';
+      gdbStatus.textContent = this.t('gdbStatus.ready');
       gdbStatus.dataset.tone = 'ready';
     } else {
-      gdbStatus.textContent = 'GDB 未启动';
+      gdbStatus.textContent = this.t('gdbStatus.notStarted');
       gdbStatus.dataset.tone = 'neutral';
     }
 
@@ -658,11 +708,11 @@ class DebuggerApp {
         const option = document.createElement('option');
         option.value = String(index);
         option.disabled = block.sectionCount === 0;
-        const parts = [`第 ${index + 1} 块`];
+        const parts = [this.t('block.label', { n: index + 1 })];
         if (block.sectionCount === 0) {
-          parts.push('无有效内存');
+          parts.push(this.t('block.noMemory'));
         } else {
-          parts.push(`${block.sectionCount} 段`);
+          parts.push(this.t('block.sections', { n: block.sectionCount }));
           parts.push(formatByteSize(block.totalBytes));
         }
         option.textContent = parts.join(' · ');
@@ -672,7 +722,10 @@ class DebuggerApp {
     }
     picker.hidden = false;
     select.value = String(parsed.selectedIndex);
-    select.title = `共 ${parsed.count} 个 coredump 块，当前使用第 ${parsed.selectedIndex + 1} 个`;
+    select.title = this.t('block.pickerTitle', {
+      count: parsed.count,
+      selected: parsed.selectedIndex + 1,
+    });
   }
 
   async selectCoredumpBlock(index) {
@@ -687,7 +740,7 @@ class DebuggerApp {
       index >= parsed.count ||
       parsed.coredumps[index]?.sectionCount === 0
     ) {
-      this.showToast('所选 coredump 块没有有效内存', 'error');
+      this.showToast(this.t('block.noValidMemoryToast'), 'error');
       this.renderStatus();
       return;
     }
@@ -707,10 +760,17 @@ class DebuggerApp {
     this.coredump = { ...coredump, parsed };
     const selected = parsed.selected;
     this.writeConsoleSystem(
-      `切换 coredump 块：第 ${index + 1} 个（${selected.sectionCount} 个有效内存段，${formatByteSize(selected.totalBytes)}）`,
+      this.t('block.switchedConsole', {
+        n: index + 1,
+        sections: selected.sectionCount,
+        size: formatByteSize(selected.totalBytes),
+      }),
     );
     this.updateAll();
-    this.showToast(`已选择第 ${index + 1} 个 coredump 块`, 'success');
+    this.showToast(
+      this.t('block.selectedToast', { n: index + 1 }),
+      'success',
+    );
     if (this.program) {
       await this.requestGdbSync();
     }
@@ -742,23 +802,23 @@ class DebuggerApp {
         this.isRunning();
     }
     if (this.starting) {
-      input.placeholder = 'GDB 启动中…';
+      input.placeholder = this.t('placeholder.gdbStarting');
     } else if (this.gdbFailed) {
-      input.placeholder = 'GDB 发生错误，点击“重启 GDB”重试';
+      input.placeholder = this.t('placeholder.gdbError');
     } else if (this.exited) {
-      input.placeholder = 'GDB 已退出，点击“重启 GDB”重新开始';
+      input.placeholder = this.t('placeholder.gdbExited');
     } else if (this.isRunning()) {
-      input.placeholder = '目标运行中…';
+      input.placeholder = this.t('placeholder.running');
     } else if (this.targetOperationInProgress) {
-      input.placeholder = '正在连接目标…';
+      input.placeholder = this.t('placeholder.connectingTarget');
     } else if (this.setupPending > 0) {
-      input.placeholder = '正在加载文件…';
+      input.placeholder = this.t('placeholder.loadingFiles');
     } else if (this.coredump && this.targetMode === 'coredump') {
-      input.placeholder = 'coredump 快照：输入 GDB 命令查看寄存器和内存';
+      input.placeholder = this.t('placeholder.coredumpSnapshot');
     } else if (!this.session?.ready) {
-      input.placeholder = 'GDB 未启动，点击“重启 GDB”';
+      input.placeholder = this.t('placeholder.gdbNotStarted');
     } else {
-      input.placeholder = '输入 GDB 命令，Tab 补全';
+      input.placeholder = this.t('placeholder.console');
     }
   }
 
@@ -924,12 +984,18 @@ class DebuggerApp {
           name: safeScriptName(entry.name),
           description:
             typeof entry.description === 'string' ? entry.description : '',
+          descriptionEn:
+            typeof entry.description_en === 'string'
+              ? entry.description_en
+              : '',
           default: entry.default === true,
           url: new URL(entry.file, SCRIPT_MANIFEST_URL).href,
         }));
     } catch (error) {
       this.builtinScripts = [];
-      this.writeConsoleError(`加载内置脚本列表失败：${error.message}`);
+      this.writeConsoleError(
+        this.t('script.manifestFailed', { error: error.message }),
+      );
     } finally {
       this.scriptManifestLoaded = true;
       this.renderScriptManager();
@@ -968,9 +1034,13 @@ class DebuggerApp {
 
     builtinList.replaceChildren();
     if (!this.scriptManifestLoaded) {
-      builtinList.append(element('div', 'script-empty', '正在加载内置脚本…'));
+      builtinList.append(
+        element('div', 'script-empty', this.t('script.loadingList')),
+      );
     } else if (!this.builtinScripts.length) {
-      builtinList.append(element('div', 'script-empty', '暂无内置脚本'));
+      builtinList.append(
+        element('div', 'script-empty', this.t('script.noneBuiltin')),
+      );
     } else {
       for (const entry of this.builtinScripts) {
         builtinList.append(this.makeScriptRow(entry, true));
@@ -983,7 +1053,7 @@ class DebuggerApp {
         element(
           'div',
           'script-empty',
-          '还没有自定义脚本；拖入 .gdb 文件会自动加入并 source。',
+          this.t('script.noneUser'),
         ),
       );
     } else {
@@ -1003,21 +1073,28 @@ class DebuggerApp {
     const nameLine = element('div', 'script-row-name');
     nameLine.append(element('span', '', entry.name));
     if (active) {
-      nameLine.append(element('span', 'script-badge', '已加载'));
+      nameLine.append(
+        element('span', 'script-badge', this.t('script.loadedBadge')),
+      );
     }
     main.append(nameLine);
+    const description =
+      this.language === 'en'
+        ? entry.descriptionEn || entry.description
+        : entry.description || entry.descriptionEn;
     main.append(
       element(
         'div',
         'script-row-desc',
-        entry.description || (builtin ? '内置 GDB 脚本' : '自定义脚本'),
+        description ||
+          this.t(builtin ? 'script.builtinFallback' : 'script.userFallback'),
       ),
     );
     const actions = element('div', 'script-row-actions');
     const loadButton = element(
       'button',
       'btn tiny script-load',
-      active ? '重新加载' : '加载',
+      this.t(active ? 'script.reload' : 'script.load'),
     );
     loadButton.type = 'button';
     loadButton.addEventListener('click', () => {
@@ -1031,10 +1108,10 @@ class DebuggerApp {
       const removeButton = element(
         'button',
         'btn tiny ghost script-delete',
-        '删除',
+        this.t('script.delete'),
       );
       removeButton.type = 'button';
-      removeButton.title = `从脚本库移除 ${entry.name}`;
+      removeButton.title = this.t('script.removeTitle', { name: entry.name });
       removeButton.addEventListener('click', () => {
         this.removeUserScript(entry.id).catch((error) =>
           this.handleUiError(error),
@@ -1060,7 +1137,10 @@ class DebuggerApp {
     this.renderScriptManager();
     this.updateAll();
     await this.requestGdbSync();
-    this.showToast(`已加载 GDB 脚本：${script.name}`, 'success');
+    this.showToast(
+      this.t('script.loadedToast', { name: script.name }),
+      'success',
+    );
     return script;
   }
 
@@ -1090,8 +1170,13 @@ class DebuggerApp {
         text,
       });
     } catch (error) {
-      this.writeConsoleError(`加载 GDB 脚本失败：${error.message}`);
-      this.showToast(`加载 GDB 脚本失败：${error.message}`, 'error');
+      this.writeConsoleError(
+        this.t('script.loadFailed', { error: error.message }),
+      );
+      this.showToast(
+        this.t('script.loadFailed', { error: error.message }),
+        'error',
+      );
     }
   }
 
@@ -1106,7 +1191,7 @@ class DebuggerApp {
       this.updateAll();
     }
     this.renderScriptManager();
-    this.showToast('已从脚本库移除', 'success');
+    this.showToast(this.t('script.removedToast'), 'success');
   }
 
   enqueueSetup(task) {
@@ -1136,14 +1221,14 @@ class DebuggerApp {
         await this.startPromise;
         continue;
       }
-      throw new Error('GDB 尚未就绪，请点击“重启 GDB”');
+      throw new Error(this.t('error.gdbNotReady'));
     }
   }
 
   writeGdbFile(path, bytes) {
     const worker = this.worker;
     if (!worker) {
-      return Promise.reject(new Error('GDB 尚未启动'));
+      return Promise.reject(new Error(this.t('error.gdbNotStarted')));
     }
     const id = ++this.fileRequestId;
     return new Promise((resolve, reject) => {
@@ -1204,26 +1289,36 @@ class DebuggerApp {
       } else if (source && typeof source.text === 'function') {
         text = await source.text();
       } else {
-        throw new Error('unsupported coredump input');
+        throw new Error(this.t('coredump.unsupportedInput'));
       }
       modules = await loadCoredumpModules();
       parsed = modules.parseBflbCoredumpLog(text);
     } catch (error) {
-      this.writeConsoleError(`coredump 解析失败：${error.message}`);
-      this.showToast(`coredump 解析失败：${error.message}`, 'error');
+      this.writeConsoleError(
+        this.t('coredump.parseFailed', { error: error.message }),
+      );
+      this.showToast(
+        this.t('coredump.parseFailed', { error: error.message }),
+        'error',
+      );
       return null;
     }
     if (!parsed.blocks.some((block) => block.sectionCount > 0)) {
-      const message = 'no valid BFLB coredump memory sections found';
-      this.writeConsoleError(`coredump 解析失败：${message}`);
-      this.showToast(`coredump 解析失败：${message}`, 'error');
+      const message = this.t('coredump.noValidSections');
+      this.writeConsoleError(
+        this.t('coredump.parseFailed', { error: message }),
+      );
+      this.showToast(
+        this.t('coredump.parseFailed', { error: message }),
+        'error',
+      );
       return null;
     }
     this.coredumpModules = modules;
     this.coredump = { name, parsed };
     this.updateAll();
     if (!this.program) {
-      this.showToast('coredump 已解析，请选择 ELF', 'success');
+      this.showToast(this.t('coredump.parsedSelectElf'), 'success');
       return parsed;
     }
     await this.requestGdbSync();
@@ -1241,11 +1336,16 @@ class DebuggerApp {
       } else if (source && typeof source.text === 'function') {
         text = await source.text();
       } else {
-        throw new Error('unsupported GDB script input');
+        throw new Error(this.t('script.unsupportedInput'));
       }
     } catch (error) {
-      this.writeConsoleError(`GDB 脚本读取失败：${error.message}`);
-      this.showToast(`GDB 脚本读取失败：${error.message}`, 'error');
+      this.writeConsoleError(
+        this.t('script.readFailed', { error: error.message }),
+      );
+      this.showToast(
+        this.t('script.readFailed', { error: error.message }),
+        'error',
+      );
       return null;
     }
     const id = `user:${name}`;
@@ -1270,7 +1370,7 @@ class DebuggerApp {
     this.renderStatus();
     this.renderScriptManager();
     this.updateAll();
-    this.showToast('已清除 GDB 脚本；当前会话中已定义的命令会在重启 GDB 后移除', 'success');
+    this.showToast(this.t('script.clearedToast'), 'success');
   }
 
   async clearCoredump() {
@@ -1299,7 +1399,7 @@ class DebuggerApp {
     this.session = null;
     if (session) {
       try {
-        session.close(new Error('GDB session restarted'));
+        session.close(new Error(this.t('error.sessionRestarted')));
       } catch {
         // The session may already be closed.
       }
@@ -1315,7 +1415,7 @@ class DebuggerApp {
     }
     this.coredumpServer = null;
     this.consolePendingCount = 0;
-    this.rejectFileRequests(new Error('GDB session restarted'));
+    this.rejectFileRequests(new Error(this.t('error.sessionRestarted')));
     this.hideCompletion();
   }
 
@@ -1350,7 +1450,7 @@ class DebuggerApp {
     this.clearConsole();
     this.updateAll();
 
-    this.writeConsoleSystem('启动 GDB');
+    this.writeConsoleSystem(this.t('console.startingGdb'));
     const worker = new Worker('gdb-worker.js');
     this.worker = worker;
     let session;
@@ -1394,7 +1494,7 @@ class DebuggerApp {
     };
     worker.onerror = (event) => {
       if (this.worker === worker && gen === this.generation) {
-        this.failGdb(new Error(event.message || 'GDB worker error'));
+        this.failGdb(new Error(event.message || this.t('error.worker')));
       }
     };
 
@@ -1430,7 +1530,7 @@ class DebuggerApp {
       return false;
     }
     this.starting = false;
-    this.writeConsoleSystem('GDB 已启动');
+    this.writeConsoleSystem(this.t('console.gdbStarted'));
     this.updateAll();
     return true;
   }
@@ -1471,8 +1571,10 @@ class DebuggerApp {
       }
     }
     this.coredumpServer = null;
-    this.writeConsoleError(`GDB 错误：${error.message}`);
-    this.showToast('GDB 发生错误，请查看控制台', 'error');
+    this.writeConsoleError(
+      this.t('error.gdbError', { error: error.message }),
+    );
+    this.showToast(this.t('error.gdbErrorToast'), 'error');
     this.updateAll();
   }
 
@@ -1491,12 +1593,12 @@ class DebuggerApp {
     this.attachedCoredump = null;
     this.attachedProgram = null;
     this.sourcedScript = null;
-    this.rejectFileRequests(new Error('GDB exited'));
+    this.rejectFileRequests(new Error(this.t('console.gdbExited')));
     const session = this.session;
     this.session = null;
     if (session) {
       try {
-        session.close(new Error('GDB exited'));
+        session.close(new Error(this.t('console.gdbExited')));
       } catch {
         // ignore
       }
@@ -1511,7 +1613,7 @@ class DebuggerApp {
       }
     }
     this.coredumpServer = null;
-    this.writeConsoleSystem('GDB 已退出');
+    this.writeConsoleSystem(this.t('console.gdbExited'));
     this.updateAll();
   }
 
@@ -1538,7 +1640,9 @@ class DebuggerApp {
         const request = this.fileRequests.get(message.id);
         if (request) {
           this.fileRequests.delete(message.id);
-          request.reject(new Error(message.message || '无法写入 GDB 文件'));
+          request.reject(
+            new Error(message.message || this.t('error.writeFile')),
+          );
         }
         break;
       }
@@ -1568,7 +1672,9 @@ class DebuggerApp {
         await session.command('-target-detach');
       } catch (error) {
         if (this.session === session) {
-          this.writeConsoleError(`断开当前目标失败：${error.message}`);
+          this.writeConsoleError(
+            this.t('error.detachFailed', { error: error.message }),
+          );
         }
       }
     }
@@ -1584,7 +1690,7 @@ class DebuggerApp {
     const session = await this.ensureGdbReady();
     const gen = this.generation;
     if (this.isRunning()) {
-      throw new Error('目标正在运行，请先停止后再更换文件');
+      throw new Error(this.t('error.targetRunningChange'));
     }
     const program = this.program;
     const coredump = this.coredump;
@@ -1595,7 +1701,9 @@ class DebuggerApp {
       if (gen !== this.generation || this.session !== session) {
         return;
       }
-      this.writeConsoleSystem(`加载 ELF：${program.name}`);
+      this.writeConsoleSystem(
+        this.t('console.loadElf', { name: program.name }),
+      );
       try {
         await this.writeGdbFile(program.path, program.bytes);
         await session.command(
@@ -1605,8 +1713,10 @@ class DebuggerApp {
       } catch (error) {
         if (gen === this.generation && this.session === session) {
           this.programLoaded = null;
-          this.writeConsoleError(`加载 ELF 失败：${error.message}`);
-          this.showToast('加载 ELF 失败', 'error');
+          this.writeConsoleError(
+            this.t('error.loadElfFailed', { error: error.message }),
+          );
+          this.showToast(this.t('error.loadElfFailedToast'), 'error');
         }
       }
       this.updateAll();
@@ -1639,7 +1749,9 @@ class DebuggerApp {
     }
 
     if (script && this.sourcedScript !== script) {
-      this.writeConsoleSystem(`加载 GDB 脚本：${script.name}`);
+      this.writeConsoleSystem(
+        this.t('console.loadScript', { name: script.name }),
+      );
       try {
         await this.writeGdbFile(script.path, script.bytes);
         await session.command(miConsoleCommand(`source ${script.path}`));
@@ -1647,8 +1759,10 @@ class DebuggerApp {
       } catch (error) {
         if (gen === this.generation && this.session === session) {
           this.sourcedScript = script;
-          this.writeConsoleError(`加载 GDB 脚本失败：${error.message}`);
-          this.showToast('加载 GDB 脚本失败', 'error');
+          this.writeConsoleError(
+            this.t('console.loadScriptFailed', { error: error.message }),
+          );
+          this.showToast(this.t('error.loadScriptFailedToast'), 'error');
         }
       }
       this.updateAll();
@@ -1685,8 +1799,10 @@ class DebuggerApp {
         },
       });
     } catch (error) {
-      this.writeConsoleError(`无法创建 coredump 目标：${error.message}`);
-      this.showToast('无法创建 coredump 目标', 'error');
+      this.writeConsoleError(
+        this.t('error.createCoredumpTarget', { error: error.message }),
+      );
+      this.showToast(this.t('error.createCoredumpTargetToast'), 'error');
       this.updateAll();
       return false;
     }
@@ -1697,7 +1813,7 @@ class DebuggerApp {
     this.attachedCoredump = null;
     this.attachedProgram = null;
     this.updateAll();
-    this.writeConsoleSystem('自动连接 coredump：target remote /dev/coredump');
+    this.writeConsoleSystem(this.t('console.autoConnectCoredump'));
 
     try {
       await session.command('-target-select remote /dev/coredump');
@@ -1716,8 +1832,13 @@ class DebuggerApp {
         this.coredumpServer = null;
         this.attachedCoredump = null;
         this.attachedProgram = null;
-        this.writeConsoleError(`连接 coredump 目标失败：${error.message}`);
-        this.showToast('连接 coredump 目标失败', 'error');
+        this.writeConsoleError(
+          this.t('error.connectCoredumpFailed', { error: error.message }),
+        );
+        this.showToast(
+          this.t('error.connectCoredumpFailedToast'),
+          'error',
+        );
         this.updateAll();
       }
       return false;
@@ -1778,7 +1899,7 @@ class DebuggerApp {
       return;
     }
     if (!this.canRunConsole() || !this.session) {
-      throw new Error('GDB 会话当前不可用');
+      throw new Error(this.t('error.sessionUnavailable'));
     }
     const session = this.session;
     const gen = this.generation;
@@ -1839,10 +1960,10 @@ class DebuggerApp {
   async waitUntilCommandable(deadline) {
     while (Date.now() < deadline) {
       if (this.gdbFailed) {
-        throw new Error('GDB 启动失败，无法执行命令');
+        throw new Error(this.t('error.gdbStartFailed'));
       }
       if (this.exited) {
-        throw new Error('GDB 已退出，无法执行命令');
+        throw new Error(this.t('error.gdbExited'));
       }
       if (this.canRunConsole() && this.session) {
         return;
@@ -1850,21 +1971,21 @@ class DebuggerApp {
       await new Promise((resolveWait) => setTimeout(resolveWait, 100));
     }
     if (this.isRunning()) {
-      throw new Error('目标正在运行，无法执行新的 GDB 命令');
+      throw new Error(this.t('error.targetRunningCommand'));
     }
     if (this.setupPending > 0 || this.starting) {
-      throw new Error('GDB 仍在启动或加载 ELF/coredump');
+      throw new Error(this.t('error.gdbBusy'));
     }
-    throw new Error('GDB 会话当前不可用');
+    throw new Error(this.t('error.sessionUnavailable'));
   }
 
   async runAgentCommand(command, timeoutSeconds) {
     const text = String(command ?? '').trim();
     if (!text) {
-      throw new Error('command 不能为空');
+      throw new Error(this.t('error.emptyCommand'));
     }
     if (/[\r\n\x00]/.test(text)) {
-      throw new Error('每次只能发送一条 GDB 命令（命令不能包含换行）');
+      throw new Error(this.t('error.multilineCommand'));
     }
     const seconds =
       Number.isFinite(timeoutSeconds) && timeoutSeconds > 0
@@ -1881,7 +2002,7 @@ class DebuggerApp {
       });
       const timeout = new Promise((_, reject) => {
         timer = setTimeout(() => {
-          reject(new Error(`GDB 命令在 ${seconds} 秒内没有完成`));
+          reject(new Error(this.t('error.commandTimeout', { seconds })));
         }, Math.max(1, deadline - Date.now()));
       });
       return await Promise.race([execution, timeout]);
@@ -1962,14 +2083,14 @@ class DebuggerApp {
       return;
     }
     if (!window.WebSocket) {
-      this.showToast('当前浏览器不支持 WebSocket', 'error');
+      this.showToast(this.t('error.websocketUnsupported'), 'error');
       return;
     }
     this.startingBridge = true;
     try {
       const config = await this.discoverBridgeConfig();
       if (!config) {
-        this.showToast('当前服务器未提供 MCP 会话接口', 'error');
+        this.showToast(this.t('error.bridgeUnavailable'), 'error');
         return;
       }
       const bridge = this.ensureBridge();
@@ -2000,21 +2121,21 @@ class DebuggerApp {
   bridgeStatusText() {
     switch (this.bridgeInfo.state) {
       case 'open':
-        return '已连接';
+        return this.t('bridge.connected');
       case 'connecting':
-        return '连接中';
+        return this.t('bridge.connecting');
       case 'handshake':
-        return '握手';
+        return this.t('bridge.handshake');
       case 'error':
-        return '错误';
+        return this.t('bridge.error');
       case 'disconnected':
-        return '已断开';
+        return this.t('bridge.disconnected');
       case 'idle':
       case 'stopped':
       case 'disabled':
-        return '未连接';
+        return this.t('bridge.notConnected');
       default:
-        return '未连接';
+        return this.t('bridge.notConnected');
     }
   }
 
@@ -2033,7 +2154,7 @@ class DebuggerApp {
       pill.hidden = true;
       if (connectButton) {
         connectButton.hidden = false;
-        connectButton.textContent = '允许 Agent 连接';
+        connectButton.textContent = this.t('header.allowAgent');
       }
       if (modalToggle) modalToggle.hidden = true;
       if (keepalive) keepalive.hidden = true;
@@ -2043,7 +2164,9 @@ class DebuggerApp {
     pill.hidden = false;
     const active = this.bridgeActive();
     if (keepalive) keepalive.hidden = !active;
-    const toggleLabel = active ? '断开 Agent 连接' : '允许 Agent 连接';
+    const toggleLabel = active
+      ? this.t('bridge.disconnectAgent')
+      : this.t('header.allowAgent');
     if (connectButton) {
       connectButton.hidden = false;
       connectButton.textContent = toggleLabel;
@@ -2052,7 +2175,9 @@ class DebuggerApp {
       modalToggle.hidden = false;
       modalToggle.textContent = toggleLabel;
     }
-    const text = `MCP ${this.bridgeStatusText()}`;
+    pill.textContent = this.t('bridge.pill', {
+      status: this.bridgeStatusText(),
+    });
     let tone = 'neutral';
     if (info.state === 'open') {
       tone = 'ready';
@@ -2061,7 +2186,6 @@ class DebuggerApp {
     } else if (info.state === 'disconnected' || info.state === 'error') {
       tone = 'error';
     }
-    pill.textContent = text;
     pill.dataset.tone = tone;
 
     const modalPill = $('mcp-modal-status');
@@ -2074,7 +2198,7 @@ class DebuggerApp {
       sessionInput.value =
         info.sessionId ||
         (info.state === 'connecting' || info.state === 'handshake'
-          ? '连接中…'
+          ? this.t('bridge.connectingEllipsis')
           : '');
     }
     const urlInput = $('mcp-url');
@@ -2099,52 +2223,57 @@ class DebuggerApp {
     }
     const state = this.getState();
     const program = state.program
-      ? `${state.program}${state.programLoaded ? '（已加载）' : '（已选择，尚未加载到 GDB）'}`
-      : '未加载';
+      ? this.t(
+          state.programLoaded
+            ? 'mcpPrompt.programLoaded'
+            : 'mcpPrompt.programSelected',
+          { name: state.program },
+        )
+      : this.t('mcpPrompt.noProgram');
     const coredump = state.coredump
-      ? `${state.coredump.name}（${state.coredump.blocks} 个块，当前第 ${
-          state.coredump.selectedIndex + 1
-        } 块，${state.coredump.sections} 个有效内存段）`
-      : '未加载';
-    const script = state.script?.name || '无';
+      ? this.t('mcpPrompt.coredump', {
+          name: state.coredump.name,
+          blocks: state.coredump.blocks,
+          selected: state.coredump.selectedIndex + 1,
+          sections: state.coredump.sections,
+        })
+      : this.t('mcpPrompt.noProgram');
+    const script = state.script?.name || this.t('mcpPrompt.noScript');
     const gdb = state.gdbExited
-      ? '已退出'
+      ? this.t('mcpPrompt.gdbExited')
       : state.gdbReady
-        ? '已就绪'
+        ? this.t('mcpPrompt.gdbReady')
         : state.starting
-          ? '启动中'
-          : '未就绪';
-    let target = '未连接';
+          ? this.t('mcpPrompt.gdbStarting')
+          : this.t('mcpPrompt.gdbNotReady');
+    let target = this.t('mcpPrompt.targetDisconnected');
     if (state.targetMode === 'coredump') {
       target = state.targetAttached
-        ? 'coredump 静态快照'
-        : 'coredump（未连接）';
+        ? this.t('mcpPrompt.targetSnapshot')
+        : this.t('mcpPrompt.targetCoredumpDisconnected');
     }
 
-    const lines = [
-      '请使用 webgdb 的 MCP 工具调试我在浏览器里打开的 GDB 会话。',
-      '',
-    ];
+    const lines = [this.t('mcpPrompt.intro'), ''];
     if (info.mcpUrl) {
-      lines.push(`MCP 端点：${info.mcpUrl}`);
+      lines.push(this.t('mcpPrompt.endpoint', { url: info.mcpUrl }));
     }
     lines.push(
-      `session_id：${info.sessionId}`,
+      this.t('mcpPrompt.sessionId', { id: info.sessionId }),
       '',
-      '当前页面状态：',
-      `- ELF：${program}`,
-      `- coredump：${coredump}`,
-      `- GDB 脚本：${script}`,
-      `- GDB 状态：${gdb}`,
-      `- 目标：${target}`,
+      this.t('mcpPrompt.stateHeader'),
+      this.t('mcpPrompt.stateElf', { value: program }),
+      this.t('mcpPrompt.stateCoredump', { value: coredump }),
+      this.t('mcpPrompt.stateScript', { value: script }),
+      this.t('mcpPrompt.stateGdb', { value: gdb }),
+      this.t('mcpPrompt.stateTarget', { value: target }),
       '',
-      '请先执行：',
-      `1. 调用 debugger_session_info(session_id="${info.sessionId}")，确认会话已连接，并核对已加载的 ELF/coredump。`,
-      `2. 调用 debugger_command(session_id="${info.sessionId}", command="help user-defined")，查看当前注册了哪些自定义 helper 命令；后面的调试优先使用这些 helper。`,
-      '3. 每次只用 debugger_command 发送一条 GDB 命令（不能包含换行），例如 bt、info registers、x/16wx $sp、disassemble；如果目标是 coredump 静态快照，run/continue/step 通常不可用。',
-      '4. 始终使用上面的 session_id，不要猜测或枚举其他会话；如果会话未连接或还没有加载 ELF/coredump，请先告诉我。',
+      this.t('mcpPrompt.firstSteps'),
+      this.t('mcpPrompt.step1', { id: info.sessionId }),
+      this.t('mcpPrompt.step2', { id: info.sessionId }),
+      this.t('mcpPrompt.step3'),
+      this.t('mcpPrompt.step4'),
       '',
-      '完成上面两步后，先告诉我当前可用的 helper 命令，然后开始分析我接下来提供的调试问题。',
+      this.t('mcpPrompt.closing'),
     );
     return lines.join('\n');
   }
@@ -2199,10 +2328,10 @@ class DebuggerApp {
     }
     const copied = await this.writeClipboardText(value);
     if (!copied) {
-      this.showToast('复制失败，请手动选择文本', 'error');
+      this.showToast(this.t('error.copyFailed'), 'error');
       return;
     }
-    this.showToast(`${label}已复制`, 'success');
+    this.showToast(this.t('toast.copied', { label }), 'success');
   }
 
   submitConsole() {

@@ -17,6 +17,7 @@ HTTPS MCP 交给本地 agent 调试。
   `bt`、`break`、`disassemble`、`x/`、`info registers`、`continue` 等命令都照常
   可用
 - 控制台支持 Tab 补全，可以补全命令、符号和文件名
+- 支持中英文界面切换：默认跟随浏览器/系统语言，手动选择保存在 `localStorage`
 - 可以选择 GDB 命令脚本（`.gdb`），每次 GDB 启动时自动 `source`；脚本里定义的命令
   可以直接在控制台使用。脚本内容保存在浏览器 `localStorage`，刷新后自动恢复
 - 选择或拖入 riscv64 ELF，加载符号和 DWARF；支持 RV32/RV64 RISC-V ELF
@@ -175,7 +176,7 @@ disassemble add_numbers
   无法持久化（当前页面会话内仍然可用）。
 - 新增内置脚本只需要把 `.gdb` 文件放到 `web/scripts/`，然后在
   `web/scripts/manifest.json` 的 `scripts` 数组里增加一条记录；需要作为默认脚本
-  时加上 `"default": true`。
+  时加上 `"default": true`；可选的 `"description_en"` 用来提供英文界面下的描述。
 
 ![webgdb GDB 脚本库](docs/ui-scripts.png)
 
